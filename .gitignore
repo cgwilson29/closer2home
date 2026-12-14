@@ -22,3 +22,12 @@ htmlcov/
 
 # Local course reference documents - never commit these
 /reference/
+
+# Local data artifacts - harvested stores and caches are never committed
+*.sqlite
+*.sqlite3
+*.db
+data/store/
+.ruff_cache/
+dist/
+build/
