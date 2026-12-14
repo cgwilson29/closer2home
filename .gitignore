@@ -19,3 +19,6 @@ htmlcov/
 # Editors
 .vscode/
 .idea/
+
+# Local course reference documents - never commit these
+/reference/
