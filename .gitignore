@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Secrets - never commit these
+.env
+.streamlit/secrets.toml
+*.key
+
+# macOS
+.DS_Store
+
+# Editors
+.vscode/
+.idea/
