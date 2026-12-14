@@ -1,0 +1,225 @@
+# closer2home — Architecture Plan
+
+Status: draft v2 · December 14, 2026 · Author: Cameron Wilson (solo)
+Repo: github.com/cgwilson29/closer2home (private for now; designed to be safe to make public)
+Context: **personal portfolio project.** The CAI 5724 AI Design Project Guidelines are used as
+the quality bar, not as deadlines or course constraints. No collaborators, no imported history.
+
+---
+
+## 1. What this project is
+
+A prescreening assistant for community and rural oncology practice: given one synthetic
+patient profile and a frozen snapshot of recruiting U.S. cancer trials, closer2home ranks
+trials, labels every eligibility criterion met / not met / uncertain with visible evidence,
+explains results in plain language, and answers patient questions only after a clinician
+keeps exactly one trial. It is a prescreening aid — never an eligibility determination.
+
+Blank-slate solo rebuild. Nothing is copied from the group project; its failures are treated
+as requirements here (single branch with CI from day one, fail-loud model config, evaluation
+before interface polish, tight scope). As portfolio work, the repo itself is part of the
+deliverable: clean history, honest docs, reproducible demo.
+
+## 2. Requirements → design mapping
+
+Guideline components, adapted to a self-paced portfolio build:
+
+| Guideline component | How closer2home meets it |
+|---|---|
+| Functional AI prototype addressing a real health problem, clearly motivated | Matching + honesty kernel + plain-language explanation; problem framed from rural/community trial-search burden (manual chart review, unreadable summaries) |
+| All user-created files on GitHub; recreatable from the repo | This repo is the single source of truth; CI runs tests on every push; uv lockfile; quickstart tested on a clean clone; demo store regenerates from committed seed data or `scripts/harvest.py` |
+| Interactive demo: self-contained, publicly accessible web app, ~10 minutes, explains background/significance, encourages exploration | Streamlit guided-tour mode (§8) deployed free on **Streamlit Community Cloud** as a public app; local quickstart for anyone who clones |
+| Presentation-quality narrative and AI design rationale | This document + per-module docstrings are the source of truth for explaining the build to reviewers; README carries the 2-minute version |
+| Final report structure (Abstract, Introduction, Methods, Results, Discussion, Responsible Deployment Plan, AI Teaming Log, contributions) | Each section maps to a repo artifact: README+eval summary → Abstract; docs/problem-statement.md → Introduction; this file + data provenance → Methods; evaluation run outputs → Results; limitations/next steps → Discussion; docs/deployment.md → Responsible Deployment Plan; docs/ai-teaming-log.md → AI Teaming Log; contributions → solo line ("all work by Cameron Wilson, AI-assisted per log") |
+| Milestone discipline (60% of course grade) | Self-imposed phase gates (§10): every phase ends in a working, tested, documented artifact — the same cadence without the deadlines |
+| GitHub hygiene: no large datasets or sensitive files; access directions instead | Trial store never committed; small synthetic demo seed is committed (text format); secrets blocked by .gitignore from day one; `data/README.md` gives regeneration directions |
+| AI assistance documented; author responsible for all content | AI Teaming Log protocol (§11), maintained from the first session onward |
+| Responsible data use: public/de-identified/synthetic only; provenance documented | ClinicalTrials.gov API v2 (public) + freshly authored synthetic vignettes; no PHI, no workplace data; provenance in `data/README.md` and report Methods |
+
+## 3. Scope discipline
+
+**In v1:** trial harvest + local store · intake extraction from notes/forms · deterministic
+honesty kernel · ranking with criterion-level labels · plain-language explanation with a
+readability check · keep-gated text Q&A with citations · evaluation harness against answer
+keys · Streamlit demo tutorial · CI · docs.
+
+**Deferred out of v1 (each traces to a group-project lesson):**
+
+| Deferred | Why |
+|---|---|
+| Patient/provider logins, multi-patient records store | Auth complexity without clinical payoff for a solo prescreen demo; revisit only if the narrative needs two views |
+| Voice input/output (Web Speech) | Partial in the group build; stretch goal after v1 evaluates clean |
+| FHIR / C-CDA parsing, pill-bottle photos | Classic scope creep — diluted effort in the group build |
+| Expanded-access suggestions | Needs a public listing source and its own honesty rules; next-steps material |
+| Vector database (Qdrant etc.) | SQLite + embeddings is sufficient at this scale |
+
+## 4. Architecture
+
+```
+ClinicalTrials.gov API v2
+        │  scripts/harvest.py (paginated, retrieval-date stamped)
+        ▼
+SQLite trial store ────────────── regenerated; never committed in full
+        ▲                        (public demo seeds from committed subset, §8)
+        │
+rank.py: prefilter (status/type/radius) → statement-embedding similarity
+         → numeric honesty kernel → criterion labeling (met/not met/uncertain)
+        ▲
+intake.py: notes or form → structured profile (unstated fields stay blank)
+        │
+        ▼
+Streamlit app ── explain.py (plain language, grade ≤ 8 check)
+             └── qa.py (only after exactly one kept trial; citations required)
+```
+
+| Module | Responsibility | Hard rule | Tests first? |
+|---|---|---|---|
+| config.py | Provider/model/embedding settings from env or secrets file | Fail loud at startup if unconfigured — no silent mock fallback | yes |
+| harvest.py | CT.gov API v2 → SQLite; stamps retrieval date per record | Frozen snapshot per evaluation run | yes (mock HTTP) |
+| store.py | Queries: diagnosis, radius/distance, pagination | Straight-line miles documented as such | yes |
+| intake.py | Free text/form → profile via LLM prompting | Unstated fields stay blank; no imputation | yes |
+| kernel.py | Deterministic numeric + evidence rules (§6) | Pure Python; never calls a model | yes — before any LLM code exists |
+| rank.py | Prefilter, similarity, labeling pipeline | Similarity can never flip a failed cutoff to met | yes |
+| explain.py | Plain-language rewrite of match results | Readability check (target grade ≤ 8) with rewrite loop | yes |
+| qa.py | Answers about the kept trial only | Refuses before a keep; cites sources; blocks "you qualify" claims | yes |
+
+**Stack:** Python 3.12+ (Community Cloud deploys on its offered version and cannot change it
+later — target 3.12 compatibility) · uv (lockfile committed) · Streamlit · SQLite · pytest +
+GitHub Actions · **provider-agnostic OpenAI-compatible client pointed at public online model
+APIs** (decision December 14: no university/NaviGator-style services; specific provider and
+models to be chosen later — §12).
+
+## 5. Data plan and responsible use
+
+- **Trials:** ClinicalTrials.gov API v2, public. Query: condition `cancer`, RECRUITING, US,
+  pageSize 100, paginated. Every record carries its retrieval date; each evaluation run
+  freezes one snapshot and records the date in results. The full store is never committed —
+  `data/README.md` gives regeneration directions (guideline requirement).
+- **Patients:** freshly authored synthetic vignettes for this project only — decision
+  December 14: no adaptation of the group project's vignettes, clean solo provenance. Each
+  vignette = input (clinician narrative, structured form, or first-person description) +
+  gold profile + answer key with criterion labels and expected behaviors, including at least
+  two no-eligible-trial cases. Authoring method and any AI assistance are logged (§11).
+  No PHI, no workplace data, ever.
+- **Secrets:** API keys via environment variables or `.streamlit/secrets.toml` — both
+  git-ignored from the first commit; on Community Cloud they live in the dashboard Secrets
+  field, never in the repo.
+
+## 6. Honesty kernel specification (non-negotiable)
+
+| Situation | Output |
+|---|---|
+| Field missing from input | stays blank / uncertain — never imputed |
+| Fact not confirmed by a clinician | uncertain |
+| Conflicting values | every span kept, status uncertain until resolved; resolution keeps original evidence + new fact |
+| Unit mismatch between value and cutoff | uncertain (no silent conversion) |
+| Failed numeric cutoff | **not met** — similarity or LLM judgment can never override |
+| Prose criterion without labeled evidence | uncertain |
+
+The kernel is deterministic, pure Python, and lands in the repo with its test suite before
+any model-calling code exists. This ordering is deliberate: it was the group project's one
+fully-successful design decision, and this rebuild keeps it first.
+
+## 7. Evaluation plan
+
+Answer-key scoring over the vignette set, reporting only from actual runs (date + commit):
+
+- **Field-level extraction:** correct / correct-blank / missed / added-unstated / invented
+- **Criterion-level:** agreement with answer keys; wrongly-favorable rate (the safety metric)
+- **Ranking:** recall of reference trials in top-k
+- **Honesty cases as automated tests:** missing field, conflict, failed cutoff, empty result
+  list, no expanded-access list
+
+No precision/recall/F1 numbers appear anywhere until a real run produces them. For portfolio
+credibility, fewer numbers with provenance beats impressive numbers without it.
+
+## 8. Demo tutorial (~10 minutes) and hosting
+
+| Min | Beat |
+|---|---|
+| 0:00–1:30 | Problem and significance (rural/community gap; unreadable summaries) |
+| 1:30–3:00 | How the system works; why the honesty kernel is the design's center |
+| 3:00–5:30 | Live run on a preset vignette: profile → ranked trials → criterion flags |
+| 5:30–7:00 | Show a failed numeric cutoff staying not met; show an uncertain field |
+| 7:00–8:30 | Exploration beat: change one supported input, re-run, compare |
+| 8:30–9:30 | Plain-language explanation + keep-gated question with citations |
+| 9:30–10:00 | Limitations and next steps — said out loud, not buried |
+
+**Hosting decision (December 14, verified against current docs):**
+
+- **Live app → Streamlit Community Cloud** (share.streamlit.io). Free; connects to GitHub
+  repos public *or* private; unlimited free **public** apps (one private app allowed);
+  auto-redeploys on push; secrets pasted into the dashboard. Limits: ~0.078–2 CPU cores,
+  690 MB–2.7 GB RAM, sleeps after 12 h without traffic (wakes in seconds — fine for
+  portfolio traffic), US hosting, `streamlit.app` subdomain. Python version is fixed at
+  first deploy → target 3.12 compatibility.
+- **Public demo data:** the app seeds its SQLite store at startup from a small committed
+  synthetic subset (`data/demo_seed/`, text format — diffable and reviewable), so the public
+  demo is instant, deterministic, and within free-tier memory. Full harvest stays a local /
+  evaluation-time operation via `scripts/harvest.py`.
+- **Personal portfolio site → GitHub Pages** (simplest: same account, static, free) with an
+  optional upgrade path to **Cloudflare Pages** later for a custom domain and faster global
+  CDN. The site links the live demo, embeds screenshots/GIFs, and carries project write-ups.
+- **Rejected options (as of Nov 2026):** Hugging Face Spaces — built-in Streamlit SDK
+  deprecated for new free personal accounts; Docker Spaces require PRO ($9/mo). Render free
+  web service — works but sleeps after 15 idle min (~1 min cold start) and its ephemeral
+  filesystem fights the SQLite design. Railway/Fly.io — effectively paid now. AWS (Amplify,
+  App Runner, EC2, Lightsail) — cost-management overhead with no free-tier advantage for a
+  static site + one Streamlit app; revisit only if the project grows a real backend.
+
+## 9. Repository layout
+
+```
+closer2home/
+├── README.md              # problem, quickstart, recreate-from-repo directions, demo link
+├── ARCHITECTURE.md        # this plan
+├── pyproject.toml / uv.lock
+├── .github/workflows/ci.yml    # pytest on every push
+├── src/closer2home/       # config harvest store intake kernel rank explain qa
+├── data/
+│   ├── README.md          # provenance + regeneration directions (no large files)
+│   ├── demo_seed/         # small synthetic trial subset for the public demo (committed, text)
+│   └── vignettes/         # fresh synthetic inputs, gold profiles, answer keys (committed)
+├── scripts/               # harvest.py evaluate.py seed_demo.py
+├── tests/                 # kernel + honesty cases first; then intake/rank/explain/qa
+├── streamlit_app.py       # the demo tutorial itself
+└── docs/                  # ai-teaming-log.md deployment.md evaluation-report.md problem-statement.md
+```
+
+## 10. Phases (self-imposed quality gates)
+
+| Phase | Deliverable | Portfolio hook |
+|---|---|---|
+| 0 — done | Repo, scaffold, this plan, CI skeleton | clean history from commit one |
+| 1 | Harvest + store + kernel + tests green in CI | "works without errors"; appropriate complexity |
+| 2 | Fresh vignettes + answer keys + intake extraction + eval harness v1 | preliminary results with provenance |
+| 3 | Ranking + criterion labels + clinician view in Streamlit | tag a v0.5 release — visible improvement arc |
+| 4 | Plain-language explanation + keep-gated Q&A | both sides of the problem addressed |
+| 5 | Demo tutorial polish + Community Cloud deploy + full evaluation run | public, accessible demo; results with dates/commits |
+| 6 | Report-style writeup from artifacts; Teaming Log finalized; portfolio site page | every report section maps to a repo artifact (§2) |
+
+No external deadlines; each phase still ends in something runnable, tested, and documented.
+
+## 11. AI Teaming Log protocol
+
+Every agent-assisted session gets one entry in `docs/ai-teaming-log.md`: date, tool/model,
+task requested, what was verified by hand afterward, what was rejected and why. The log is
+written during the work, not reconstructed — it feeds the writeup's AI Teaming Log section
+and the project's honesty story directly. This rebuild is agent-assisted; the log starts
+with the December 14 planning sessions.
+
+## 12. Decisions log and open items
+
+**Resolved December 14:**
+1. Personal portfolio context — guidelines as quality bar, no course deadlines (§1, §10).
+2. Model access: public online model APIs only; no university/NaviGator-style services (§4).
+3. Vignettes: freshly authored for this project; no adaptation of group vignettes (§5).
+4. Hosting: Streamlit Community Cloud (public app) + GitHub Pages portfolio site, with
+   Cloudflare Pages as the custom-domain upgrade path; AWS not now (§8).
+
+**Open:**
+- Which public model provider(s) and models for intake/labeling/explanation/QA — to be
+  discussed and chosen before Phase 2 (config.py stays provider-agnostic until then).
+- Custom domain for the portfolio site: yes/no, and name.
+- Repo visibility flip date: repo is designed public-safe (reference docs and secrets are
+  git-ignored); flip when Phase 1 lands something worth showing.
