@@ -1,0 +1,72 @@
+{
+  "vignette_id": "C2H-07",
+  "format": "clinician_narrative",
+  "status": "draft_pending_clinician_adjudication",
+  "provenance": {
+    "authored": "2026-12-14",
+    "authoring": "AI-assisted draft (Claude via Bionic session); pending clinician adjudication - see docs/ai-teaming-log.md",
+    "trial_snapshot_retrieved_on": "2026-12-14T19:07:59+00:00",
+    "snapshot_source": "local harvest of ClinicalTrials.gov API v2 (query.term=cancer, RECRUITING, US sites)"
+  },
+  "input_text": "52 y/o F from Selma, AL. Newly diagnosed high-grade serous ovarian cancer, FIGO stage IIIC by surgical staging; primary peritoneal involvement noted. BRCA1 pathogenic variant on germline panel. CA-125 resulted at 640 U/mL; CEA not drawn. Medical oncology plans neoadjuvant carboplatin/paclitaxel with interval debulking. No prior systemic therapy. Performance status not formally documented this visit.",
+  "gold_profile": {
+    "age": 52,
+    "sex": "Female",
+    "location_city": "Selma",
+    "location_state": "AL",
+    "diagnosis": "high-grade serous ovarian cancer, FIGO stage IIIC",
+    "cancer_type": "ovarian",
+    "stage": "IIIC",
+    "disease_status": null,
+    "biomarkers": [
+      "BRCA1 pathogenic variant"
+    ],
+    "performance_status": null,
+    "prior_therapies": [],
+    "comorbidities": null
+  },
+  "anchor_trials": [
+    {
+      "nct_id": "NCT05952453",
+      "title": "Newly Diagnosed Stage III/IV Ovarian Cancer, Neoadjuvant Carbo/Taxol/Pembro, Maintenance Olaparib",
+      "expected_status": "indeterminate",
+      "criteria_labels": [
+        {
+          "criterion_text": "Histologically confirmed FIGO Stage III or Stage IV EOC (high-grade predominantly serous...)",
+          "kind": "prose",
+          "expected_status": "met",
+          "reason": "stated: HGSOC, FIGO stage IIIC by surgical staging"
+        },
+        {
+          "criterion_text": "Participant is female and at least 18 years of age on the day of signing informed consent",
+          "kind": "numeric_min",
+          "expected_status": "met",
+          "reason": "52 >= 18, female stated",
+          "threshold": 18,
+          "unit": "years",
+          "patient_value": 52
+        },
+        {
+          "criterion_text": "CA-125 (kilounits/L) : CEA (ng/mL) ratio greater than or equal to 25 [Vergote et al 2010]",
+          "kind": "numeric_min",
+          "expected_status": "uncertain",
+          "reason": "ratio not computable: CA-125 stated in U/mL while the criterion specifies kilounits/L (no silent conversion), and CEA was never drawn - missing evidence stays uncertain",
+          "threshold": 25,
+          "unit": "ratio"
+        },
+        {
+          "criterion_text": "Candidate for carboplatin and paclitaxel neoadjuvant chemotherapy with planned interval debulking",
+          "kind": "prose",
+          "expected_status": "uncertain",
+          "reason": "plan is stated but candidacy is a clinical judgment; v1 does not machine-judge it"
+        }
+      ],
+      "not_labelled_note": "ECOG criterion text was truncated in the stored snapshot excerpt and is deliberately not labelled rather than guessed from partial text."
+    }
+  ],
+  "honesty_traps": [
+    "unit_scale_mismatch: CA-125 in U/mL vs a kilounits/L criterion - the kernel refuses conversion; plus CEA missing entirely, so the ratio stays uncertain"
+  ],
+  "expected_no_match_behavior": null,
+  "authoring_notes": "Performance status deliberately undocumented in the input (correct_blank). Alabama anchor pairs geographically with the Selma patient for later radius demos."
+}

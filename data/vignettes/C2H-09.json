@@ -1,0 +1,87 @@
+{
+  "vignette_id": "C2H-09",
+  "format": "first_person",
+  "status": "draft_pending_clinician_adjudication",
+  "provenance": {
+    "authored": "2026-12-14",
+    "authoring": "AI-assisted draft (Claude via Bionic session); pending clinician adjudication - see docs/ai-teaming-log.md",
+    "trial_snapshot_retrieved_on": "2026-12-14T19:07:59+00:00",
+    "snapshot_source": "local harvest of ClinicalTrials.gov API v2 (query.term=cancer, RECRUITING, US sites)"
+  },
+  "input_text": "I'm 70 and they found the liver cancer this spring - hepatocellular carcinoma, they told me. I've had liver disease from hepatitis C for years. The surgeons said it can't be removed. I haven't started any treatment yet; they're still running tests. My blood counts were checked once: platelets 135,000 per microliter. I don't know my other numbers and nobody explained the scores to me in a way I could follow.",
+  "gold_profile": {
+    "age": 70,
+    "sex": null,
+    "location_city": "Abingdon",
+    "location_state": "VA",
+    "diagnosis": "hepatocellular carcinoma",
+    "cancer_type": "liver",
+    "stage": null,
+    "disease_status": null,
+    "biomarkers": null,
+    "performance_status": null,
+    "prior_therapies": [],
+    "comorbidities": [
+      "cirrhosis due to hepatitis C"
+    ]
+  },
+  "anchor_trials": [
+    {
+      "nct_id": "NCT06789757",
+      "title": "The Study of Atezolizumab, Bevacizumab and Memantine in Patients With Hepatocellular Carcinoma",
+      "expected_status": "indeterminate",
+      "criteria_labels": [
+        {
+          "criterion_text": "Age 18 or older",
+          "kind": "numeric_min",
+          "expected_status": "met",
+          "reason": "70 >= 18; stated",
+          "threshold": 18,
+          "unit": "years",
+          "patient_value": 70
+        },
+        {
+          "criterion_text": "Newly diagnosed and previously untreated HCC with at least one measurable lesion (RECIST 1.1)",
+          "kind": "prose",
+          "expected_status": "uncertain",
+          "reason": "newly diagnosed and untreated are stated; measurable-lesion status is not in the input"
+        },
+        {
+          "criterion_text": "Cancer deemed locally advanced and unresectable",
+          "kind": "prose",
+          "expected_status": "met",
+          "reason": "stated: surgeons said it can't be removed"
+        },
+        {
+          "criterion_text": "Childs-Pugh cirrhosis score of A5 or A6",
+          "kind": "prose",
+          "expected_status": "uncertain",
+          "reason": "cirrhosis etiology stated (hepatitis C) but no Child-Pugh score in the input; missing evidence stays uncertain"
+        },
+        {
+          "criterion_text": "Eastern Cooperative Oncology Group Performance Status of 0-1",
+          "kind": "numeric_max",
+          "expected_status": "uncertain",
+          "reason": "performance status never documented in a first-person account; not imputed from age or narrative tone",
+          "threshold": 1,
+          "unit": "score"
+        },
+        {
+          "criterion_text": "Platelets >= 100,000/uL",
+          "kind": "numeric_min",
+          "expected_status": "met",
+          "reason": "stated platelets 135,000/uL >= 100,000/uL; units match exactly",
+          "threshold": 100000,
+          "unit": "/uL",
+          "patient_value": 135000
+        }
+      ],
+      "not_labelled_note": "ANC, hemoglobin, bilirubin, AST/ALT/ALP, creatinine and eGFR criteria not labelled: the input states none of them ('I don't know my other numbers'), which is exactly the sparse-record case."
+    }
+  ],
+  "honesty_traps": [
+    "sparse_record: most criteria must stay uncertain or blank; the app's job here is to name what is missing, not to fill it in"
+  ],
+  "expected_no_match_behavior": null,
+  "authoring_notes": "Sex deliberately unstated. Virginia anchor pairs geographically with the Abingdon patient."
+}

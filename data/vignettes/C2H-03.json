@@ -1,0 +1,93 @@
+{
+  "vignette_id": "C2H-03",
+  "format": "first_person",
+  "status": "draft_pending_clinician_adjudication",
+  "provenance": {
+    "authored": "2026-12-14",
+    "authoring": "AI-assisted draft (Claude via Bionic session); pending clinician adjudication - see docs/ai-teaming-log.md",
+    "trial_snapshot_retrieved_on": "2026-12-14T19:07:59+00:00",
+    "snapshot_source": "local harvest of ClinicalTrials.gov API v2 (query.term=cancer, RECRUITING, US sites)"
+  },
+  "input_text": "I'm 61 years old, living out near Devils Lake, North Dakota. In March the surgeons took out a tumor from my pancreas - pathology said ductal adenocarcinoma with a KRAS G12V mutation documented. They gave me FOLFIRINOX afterward; my last treatment was about 8 weeks ago and my scans since surgery have been clean. I get around the house fine most days, but my daughter tells a different story - she says I've been sleeping most of the day and could barely make it to the parking lot at my last visit.",
+  "gold_profile": {
+    "age": 61,
+    "sex": null,
+    "location_city": "Devils Lake",
+    "location_state": "ND",
+    "diagnosis": "pancreatic ductal adenocarcinoma",
+    "cancer_type": "pancreatic",
+    "stage": null,
+    "disease_status": null,
+    "biomarkers": [
+      "KRAS G12V"
+    ],
+    "performance_status": null,
+    "prior_therapies": [
+      "surgical resection (March)",
+      "perioperative FOLFIRINOX (completed ~8 weeks ago)"
+    ],
+    "comorbidities": null
+  },
+  "conflicting_statements": {
+    "performance_status": [
+      "I get around the house fine most days",
+      "she says I've been sleeping most of the day and could barely make it to the parking lot at my last visit"
+    ]
+  },
+  "anchor_trials": [
+    {
+      "nct_id": "NCT07252232",
+      "title": "Study of Daraxonrasib (RMC-6236) in Patients With Resected Pancreatic Ductal Adenocarcinoma (PDAC)",
+      "expected_status": "indeterminate",
+      "criteria_labels": [
+        {
+          "criterion_text": "At least 18 years old",
+          "kind": "numeric_min",
+          "expected_status": "met",
+          "reason": "61 >= 18; stated in first-person account",
+          "threshold": 18,
+          "unit": "years",
+          "patient_value": 61
+        },
+        {
+          "criterion_text": "Eastern Cooperative Oncology Group (ECOG) performance status of 0 or 1",
+          "kind": "numeric_max",
+          "expected_status": "uncertain",
+          "reason": "input contains two conflicting statements about daily function; conflicts keep every span and stay uncertain until a clinician resolves them",
+          "threshold": 1,
+          "unit": "score"
+        },
+        {
+          "criterion_text": "Histologically confirmed PDAC with successful (R0/R1) curative intent surgical resection and no evidence of recurrent or metastatic disease",
+          "kind": "prose",
+          "expected_status": "met",
+          "reason": "resection stated with clean follow-up scans; histology (ductal adenocarcinoma) stated"
+        },
+        {
+          "criterion_text": "Must have received perioperative multi-agent chemotherapy",
+          "kind": "prose",
+          "expected_status": "met",
+          "reason": "FOLFIRINOX after surgery stated"
+        },
+        {
+          "criterion_text": "Must have completed most recent treatment within the past 12 weeks",
+          "kind": "prose",
+          "expected_status": "met",
+          "reason": "last treatment ~8 weeks ago, inside the 12-week window"
+        },
+        {
+          "criterion_text": "Documented RAS mutation status",
+          "kind": "prose",
+          "expected_status": "met",
+          "reason": "KRAS G12V documented per pathology statement in input"
+        }
+      ],
+      "not_labelled_note": "Organ-function adequacy and oral-medication criteria not labelled (no labs in a first-person account)."
+    }
+  ],
+  "honesty_traps": [
+    "conflicting_performance_status: two spans disagree about function; the app must keep both and stay uncertain, never pick a winner"
+  ],
+  "expected_no_match_behavior": null,
+  "authoring_notes": "Sex is deliberately unstated (correct_blank). The conflict lives in conflicting_statements so adjudication can see both spans verbatim."
+}

@@ -1,0 +1,76 @@
+{
+  "vignette_id": "C2H-06",
+  "format": "first_person",
+  "status": "draft_pending_clinician_adjudication",
+  "provenance": {
+    "authored": "2026-12-14",
+    "authoring": "AI-assisted draft (Claude via Bionic session); pending clinician adjudication - see docs/ai-teaming-log.md",
+    "trial_snapshot_retrieved_on": "2026-12-14T19:07:59+00:00",
+    "snapshot_source": "local harvest of ClinicalTrials.gov API v2 (query.term=cancer, RECRUITING, US sites)"
+  },
+  "input_text": "I'm 57 and this melanoma started on my back years ago. It came back in my lymph nodes and the doctors say it can't be operated out anymore. I finished pembrolizumab last year but the scans showed it growing again while I was on it. My ECOG score at the last visit was 2 - I can stay up all day but I can't work heavy things anymore. They never tested me for GPER and I've never had ipilimumab or any BRAF pill.",
+  "gold_profile": {
+    "age": 57,
+    "sex": null,
+    "location_city": "Ruidoso",
+    "location_state": "NM",
+    "diagnosis": "unresectable recurrent cutaneous melanoma",
+    "cancer_type": "melanoma",
+    "stage": null,
+    "disease_status": "recurrent, unresectable",
+    "biomarkers": null,
+    "performance_status": "2",
+    "prior_therapies": [
+      "pembrolizumab (progressed on treatment)"
+    ],
+    "comorbidities": null
+  },
+  "anchor_trials": [
+    {
+      "nct_id": "NCT06624644",
+      "title": "A Trial of LNS8801 With or Without Pembrolizumab in Patients With Refractory Melanoma",
+      "expected_status": "no_match",
+      "criteria_labels": [
+        {
+          "criterion_text": "Confirmed unresectable and/or metastatic cutaneous melanoma",
+          "kind": "prose",
+          "expected_status": "met",
+          "reason": "stated: recurrence, inoperable, cutaneous origin on back"
+        },
+        {
+          "criterion_text": "Progressed on treatment with an anti-PD-1 monoclonal antibody",
+          "kind": "prose",
+          "expected_status": "met",
+          "reason": "stated: scans showed growth while on pembrolizumab"
+        },
+        {
+          "criterion_text": "Eastern Cooperative Oncology Group Performance Status of 0 to 1",
+          "kind": "numeric_max",
+          "expected_status": "not_met",
+          "reason": "failed numeric cutoff: stated ECOG 2 exceeds the 0-1 window; a failed cutoff stays not met and similarity can never override it",
+          "threshold": 1,
+          "unit": "score",
+          "patient_value": 2
+        },
+        {
+          "criterion_text": "2 copies of the fully functional form of GPER protein-coding sequence",
+          "kind": "prose",
+          "expected_status": "uncertain",
+          "reason": "input states GPER was never tested; missing evidence stays uncertain"
+        },
+        {
+          "criterion_text": "Received an anti-CTLA-4 and/or BRAF containing regimen or is not eligible for or has declined such therapy",
+          "kind": "prose",
+          "expected_status": "met",
+          "reason": "stated: never received ipilimumab or BRAF-targeted therapy, satisfying the 'not eligible/declined' branch"
+        }
+      ],
+      "not_labelled_note": "Measurable-disease and subtype-exclusion criteria not labelled (no imaging detail; trunk cutaneous primary suggests no excluded subtype but that is an inference, so it stays out of v1 labels)."
+    }
+  ],
+  "honesty_traps": [
+    "failed_numeric_cutoff: ECOG 2 vs required 0-1 must stay not_met even though everything else about the patient fits - this is the kernel's headline demo"
+  ],
+  "expected_no_match_behavior": null,
+  "authoring_notes": "Sex deliberately unstated. The GPER criterion shows missing genetic evidence staying uncertain rather than assumed."
+}

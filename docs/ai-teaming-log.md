@@ -56,3 +56,26 @@ during the work, not reconstructed. The author is responsible for all submitted 
   (text match vs site filter); the client-side gate is honest and testable instead.
 - **Known data characteristic observed:** some US studies (registries, PRO studies) carry no
   geoPoint; radius search excludes them by design and the store documents it.
+
+## 2026-12-14 — Phase 2b (draft vignette set) + free-provider research
+
+- **Tool:** LM Studio Bionic agent session (model: Claude), local repo.
+- **Task:** Draft ten synthetic vignettes (C2H-01…C2H-10) with gold profiles and answer keys,
+  each anchored to a real recruiting trial from the local harvest snapshot; write data/README.md
+  provenance conventions; add structural validation tests; research free public LLM API tiers.
+- **Verified by hand afterward:** every anchor's eligibility text was read in full from the local
+  store before labeling — no label rests on truncated text (C2H-07's ECOG criterion was cut off
+  mid-sentence in the stored excerpt and is deliberately left unlabelled). NCT ids validated
+  against ^NCT\d{8}$; conflict spans checked verbatim against input text by test.
+- **Rejected / corrected during the session:** my first self-check used a wrong NCT length (12 vs
+  11 chars) — files were fine, the check was wrong. Three numeric labels initially lacked
+  criterion-side threshold/unit for uncertain verdicts; fixed the data and refined the test rule
+  (threshold+unit always required; patient_value only when a verdict was rendered) rather than
+  weakening either side.
+- **Decisions recorded:** ten vignettes with a C2H prefix (clean separation from any prior
+  project's numbering); lab values/scores stay outside the v1 gold schema (key_labs is a Phase 3
+  decision point); anchor-level expected_status gains "indeterminate" for blocked verdicts;
+  free-provider shortlist = Groq primary, Gemini Flash free tier secondary (data-use caveat),
+  OpenRouter :free fallback — all OpenAI-compatible with the existing client design.
+- **Status:** DRAFT pending clinician adjudication (Cameron Wilson). No label in this set is
+  clinical truth until reviewed against the stored eligibility text and confirmed.

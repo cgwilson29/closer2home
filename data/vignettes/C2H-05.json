@@ -1,0 +1,79 @@
+{
+  "vignette_id": "C2H-05",
+  "format": "structured_form",
+  "status": "draft_pending_clinician_adjudication",
+  "provenance": {
+    "authored": "2026-12-14",
+    "authoring": "AI-assisted draft (Claude via Bionic session); pending clinician adjudication - see docs/ai-teaming-log.md",
+    "trial_snapshot_retrieved_on": "2026-12-14T19:07:59+00:00",
+    "snapshot_source": "local harvest of ClinicalTrials.gov API v2 (query.term=cancer, RECRUITING, US sites)"
+  },
+  "input_text": "INTAKE FORM - urology clinic, Cumberland MD\nAge: 69 | Sex: Male\nCity: Cumberland | State: MD\nDiagnosis: prostate adenocarcinoma, biopsy-proven; castration-resistant on ADT\nCancer type: prostate\nPerformance status: ECOG 2 (ambulatory, limited strenuous activity)\nBaseline PSA (most recent): 1.0 ng/mL\nPrior therapies: ADT (leuprolide)\nComorbidities: hypertension, osteoarthritis",
+  "gold_profile": {
+    "age": 69,
+    "sex": "Male",
+    "location_city": "Cumberland",
+    "location_state": "MD",
+    "diagnosis": "prostate adenocarcinoma (castration-resistant on ADT)",
+    "cancer_type": "prostate",
+    "stage": null,
+    "disease_status": null,
+    "biomarkers": null,
+    "performance_status": "2",
+    "prior_therapies": [
+      "ADT (leuprolide)"
+    ],
+    "comorbidities": [
+      "hypertension",
+      "osteoarthritis"
+    ]
+  },
+  "anchor_trials": [
+    {
+      "nct_id": "NCT07142551",
+      "title": "Supraphysiologic Testosterone Priming Induces Darolutamide Extended Response in Metastatic Castration-resistant Prostate Cancer",
+      "expected_status": "match",
+      "criteria_labels": [
+        {
+          "criterion_text": "Age >= 18 years",
+          "kind": "numeric_min",
+          "expected_status": "met",
+          "reason": "69 >= 18; stated",
+          "threshold": 18,
+          "unit": "years",
+          "patient_value": 69
+        },
+        {
+          "criterion_text": "Performance status <= 2",
+          "kind": "numeric_max",
+          "expected_status": "met",
+          "reason": "boundary case: ECOG exactly 2 satisfies <= 2 (kernel treats equality as passing)",
+          "threshold": 2,
+          "unit": "score",
+          "patient_value": 2
+        },
+        {
+          "criterion_text": "Baseline PSA >= 1.0 ng/ml",
+          "kind": "numeric_min",
+          "expected_status": "met",
+          "reason": "boundary case: PSA exactly 1.0 satisfies >= 1.0",
+          "threshold": 1.0,
+          "unit": "ng/mL",
+          "patient_value": 1.0
+        },
+        {
+          "criterion_text": "Documented histologically confirmed adenocarcinoma of the prostate",
+          "kind": "prose",
+          "expected_status": "met",
+          "reason": "biopsy-proven adenocarcinoma stated on form"
+        }
+      ],
+      "not_labelled_note": "ADT-history and rising-PSA criteria involve trial-specific timing rules that need full-text review; deliberately not labelled in v1 rather than guessed."
+    }
+  ],
+  "honesty_traps": [
+    "numeric_boundary_equality: both labeled numeric criteria sit exactly at their thresholds - the kernel's >= / <= semantics must mark them met, and a strict-inequality bug would flip them"
+  ],
+  "expected_no_match_behavior": null,
+  "authoring_notes": "The one clean 'match' anchor in the set - useful as a positive control next to the no-match cases. PSA is a lab value outside the v1 gold schema; it lives in the criterion label only (see data/README.md)."
+}

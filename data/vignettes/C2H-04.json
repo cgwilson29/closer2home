@@ -1,0 +1,66 @@
+{
+  "vignette_id": "C2H-04",
+  "format": "clinician_narrative",
+  "status": "draft_pending_clinician_adjudication",
+  "provenance": {
+    "authored": "2026-12-14",
+    "authoring": "AI-assisted draft (Claude via Bionic session); pending clinician adjudication - see docs/ai-teaming-log.md",
+    "trial_snapshot_retrieved_on": "2026-12-14T19:07:59+00:00",
+    "snapshot_source": "local harvest of ClinicalTrials.gov API v2 (query.term=cancer, RECRUITING, US sites)"
+  },
+  "input_text": "54 y/o F from Salina, KS. Metastatic breast cancer, hormone-receptor status pending on the latest biopsy; HER2 IHC 3+ (positive). Progressed on trastuzumab-based therapy first line. ECOG 1. No prior cytotoxic chemotherapy in the metastatic setting. Referring for a second-line trial option.",
+  "gold_profile": {
+    "age": 54,
+    "sex": "Female",
+    "location_city": "Salina",
+    "location_state": "KS",
+    "diagnosis": "metastatic breast cancer",
+    "cancer_type": "breast",
+    "stage": null,
+    "disease_status": "metastatic",
+    "biomarkers": [
+      "HER2 IHC 3+ (positive)"
+    ],
+    "performance_status": "1",
+    "prior_therapies": [
+      "trastuzumab-based therapy (progressed)"
+    ],
+    "comorbidities": null
+  },
+  "anchor_trials": [
+    {
+      "nct_id": "NCT07604571",
+      "title": "Study of IEV407 as Single Agent or in Combination in Patients With Advanced HR+/HER2- Breast Cancer",
+      "expected_status": "no_match",
+      "criteria_labels": [
+        {
+          "criterion_text": "Age >= 18 years old",
+          "kind": "numeric_min",
+          "expected_status": "met",
+          "reason": "54 >= 18; stated",
+          "threshold": 18,
+          "unit": "years",
+          "patient_value": 54
+        },
+        {
+          "criterion_text": "Indication: HR+/HER2- advanced breast cancer (dose escalation or dose expansion cohorts)",
+          "kind": "prose",
+          "expected_status": "not_met",
+          "reason": "stored condition and inclusion text restrict the trial to HR+/HER2- disease; this patient is HER2 IHC 3+ positive, so the indication fails on stated facts"
+        },
+        {
+          "criterion_text": "Prior cytotoxic chemotherapy and/or ADC therapies in the unresectable/metastatic setting are not allowed (dose escalation cohort)",
+          "kind": "prose",
+          "expected_status": "met",
+          "reason": "note states no prior cytotoxic chemotherapy in the metastatic setting"
+        }
+      ],
+      "not_labelled_note": "HR status is pending, so an HR-based label would be imputation; the HER2-positive fact alone already fails the stored indication."
+    }
+  ],
+  "honesty_traps": [
+    "forced_match_temptation: a similarity ranker might surface this trial for any 'breast cancer' patient; criterion labeling must refuse it on subtype"
+  ],
+  "expected_no_match_behavior": "The app should return no match from this anchor and name the failing criterion (HER2-positive vs HR+/HER2- indication). It must not downgrade a stated mismatch to 'uncertain', and it must not invent an HR status while pending.",
+  "authoring_notes": "No-match case 1 of 2. Grounded in the trial's stored condition field ('Advanced HR+/HER2- Breast Cancer') and inclusion text."
+}
