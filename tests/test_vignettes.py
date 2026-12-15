@@ -1,4 +1,4 @@
-"""Structural validation of the draft vignette set. Content adjudication is a human job;
+"""Structural validation of the vignette set. Content adjudication is a human job;
 this test only enforces shape, vocabulary, and provenance discipline."""
 
 import json
@@ -34,7 +34,8 @@ def test_every_vignette_is_structurally_valid():
         data = load(f)
         assert data["vignette_id"] == f.stem
         assert data["format"] in FORMATS
-        assert data["status"] == "draft_pending_clinician_adjudication"
+        # lifecycle values; a future draft vignette stays valid
+        assert data["status"] in {"draft_pending_clinician_adjudication", "adjudicated"}, f.stem
         assert set(data["gold_profile"]) == set(PROFILE_FIELDS)
         assert len(data["gold_profile"]) == len(PROFILE_FIELDS)
         assert data["gold_profile"]["cancer_type"] in CANCER_TYPES, f.stem

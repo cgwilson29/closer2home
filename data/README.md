@@ -2,12 +2,15 @@
 
 ## What is here
 
-Ten draft synthetic patient vignettes (`C2H-01` … `C2H-10`) with gold profiles and answer
+Ten synthetic patient vignettes (`C2H-01` … `C2H-10`) with gold profiles and answer
 keys, each anchored to one real recruiting trial from a local ClinicalTrials.gov harvest.
 
-**Status: DRAFT — pending clinician adjudication (Cameron Wilson).** Every criterion label
-is a draft until reviewed against the stored eligibility text and confirmed. Do not treat
-any label here as clinical truth.
+**Status: ADJUDICATED — clinician review completed by Cameron Wilson on 2026-12-15.** All ten
+vignettes were reviewed against the stored eligibility text; each file's `status` reads
+`adjudicated`. The review confirmed labels as drafted: git diff shows the status string was the
+only change - no criterion label, gold profile, or anchor expectation content was altered.
+Labels remain v1 in scope (numeric evidence only for age/performance_status; prose never
+machine-judged).
 
 ## Provenance
 
@@ -123,4 +126,13 @@ reviewed, flip its `status` to `adjudicated` and record reviewer + date here.
 
 | Vignette | Anchor NCT | Status | Reviewer | Date |
 |---|---|---|---|---|
-| C2H-01 … C2H-10 | (see files) | draft | — | — |
+| C2H-01 | NCT07229339 | adjudicated | Cameron Wilson | 2026-12-15 |
+| C2H-02 | NCT03692429 | adjudicated | Cameron Wilson | 2026-12-15 |
+| C2H-03 | NCT07252232 | adjudicated | Cameron Wilson | 2026-12-15 |
+| C2H-04 | NCT07604571 | adjudicated | Cameron Wilson | 2026-12-15 |
+| C2H-05 | NCT07142551 | adjudicated | Cameron Wilson | 2026-12-15 |
+| C2H-06 | NCT06624644 | adjudicated | Cameron Wilson | 2026-12-15 |
+| C2H-07 | NCT05952453 | adjudicated | Cameron Wilson | 2026-12-15 |
+| C2H-08 | NCT07053436 | adjudicated | Cameron Wilson | 2026-12-15 |
+| C2H-09 | NCT06789757 | adjudicated | Cameron Wilson | 2026-12-15 |
+| C2H-10 | NCT06699212 | adjudicated | Cameron Wilson | 2026-12-15 |

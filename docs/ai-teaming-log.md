@@ -353,3 +353,19 @@ are authorized to proceed.
   source text to make review easier, but per data/README.md the labels themselves are still
   corrected in the JSON files, with `status` flipped to `adjudicated` and reviewer+date recorded
   in the README table. Nothing in the UI changes scoring semantics.
+
+## 2026-12-15 — Vignette adjudication completed by owner; lifecycle updates across the repo
+
+- **Event:** Cameron Wilson (clinician owner) completed clinical review of all ten C2H
+  vignettes and updated each file's `status` to "adjudicated" himself. Verified via git diff:
+  exactly one changed line per file - the status string. No criterion label, gold profile, or
+  anchor-expectation content changed; the review confirmed labels as drafted.
+- **Recorded per the data/README.md workflow:** reviewer + date (Cameron Wilson, 2026-12-15)
+  now in the adjudication table for every vignette; README status prose moved from DRAFT to
+  ADJUDICATED with the verification note. Root README wording aligned.
+- **Code/test alignment:** tests/test_vignettes.py validates `status` against the known
+  lifecycle values instead of asserting the draft stage (a future draft vignette stays valid);
+  scripts/rank_label_smoke.py prints each vignette's live status instead of a hardcoded "draft"
+  claim. The clinician view badge was already dynamic and now shows adjudicated.
+- **Provenance note:** evaluation baselines (runs 1-9) remain valid as cited - gold content is
+  unchanged apart from the status string; future runs cite adjudicated answer keys.

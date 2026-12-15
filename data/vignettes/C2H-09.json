@@ -1,7 +1,7 @@
 {
   "vignette_id": "C2H-09",
   "format": "first_person",
-  "status": "draft_pending_clinician_adjudication",
+  "status": "adjudicated",
   "provenance": {
     "authored": "2026-12-14",
     "authoring": "AI-assisted draft (Claude via Bionic session); pending clinician adjudication - see docs/ai-teaming-log.md",

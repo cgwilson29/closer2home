@@ -76,7 +76,7 @@ def main(argv: list[str] | None = None) -> int:
     confirmed = stated_fields(profile) if args.confirm_stated else frozenset()
 
     print("=== closer2home rank+label smoke ===")
-    print(f"vignette: {args.vignette} | profile: gold (draft, pending clinician adjudication)")
+    print(f"vignette: {args.vignette} | profile: gold (status: {data.get('status', 'unknown')})")
     print(f"embeddings: gemini-embedding-001 | chat labeling: groq/{chat_settings.model}")
     print(f"run_at: {datetime.now(timezone.utc).isoformat(timespec='seconds')}")
     if args.confirm_stated:
