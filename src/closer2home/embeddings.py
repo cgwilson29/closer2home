@@ -127,3 +127,16 @@ def embed(
             f"gemini embeddings returned {len(vectors)} vectors for {len(texts)} inputs"
         )
     return vectors
+
+
+class GeminiEmbedder:
+    """Concrete embedder for rank.Embedder, wrapping the Gemini client.
+
+    Construct with explicit settings (tests) or let it load from .env (scripts).
+    """
+
+    def __init__(self, settings: EmbeddingSettings | None = None, env_file: str | Path = ".env"):
+        self._settings = settings if settings is not None else load_settings(env_file)
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        return embed(self._settings, texts)

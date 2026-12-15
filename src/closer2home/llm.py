@@ -132,6 +132,7 @@ def chat(
     *,
     temperature: float | None = 0.0,
     timeout: int = 90,
+    max_tokens: int | None = 8192,
     opener=urllib.request.urlopen,
     max_retries: int = 3,
     retry_wait: float = 15.0,
@@ -146,6 +147,10 @@ def chat(
     payload: dict = {"model": settings.model, "messages": messages}
     if temperature is not None:
         payload["temperature"] = temperature
+    if max_tokens is not None:
+        # Reasoning models (gpt-oss) can spend the whole default budget on
+        # chain-of-thought and return empty content; verified live 2026-12-15.
+        payload["max_tokens"] = max_tokens
     request = urllib.request.Request(
         url,
         data=json.dumps(payload).encode("utf-8"),
@@ -185,8 +190,17 @@ def chat(
         msg = err.get("message") if isinstance(err, dict) else str(err)
         raise LlmError(f"{settings.provider} API error: {msg}")
     try:
-        return data["choices"][0]["message"]["content"]
+        choice = data["choices"][0]
     except (KeyError, IndexError, TypeError):
         raise LlmError(
             f"unexpected response shape from {settings.provider}: {body[:200]}"
         ) from None
+    content = (choice.get("message") or {}).get("content")
+    if not content:
+        # Empty content is a failure, not an answer - surface it with the reason.
+        raise LlmError(
+            f"{settings.provider} returned no content "
+            f"(finish_reason={choice.get('finish_reason')!r}); if finish_reason is "
+            "'length', raise max_tokens"
+        )
+    return content

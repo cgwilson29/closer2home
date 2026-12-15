@@ -286,3 +286,44 @@ the audit's finding ("no credentials were found in this repo") matches our own i
 verification that `.env` never entered history. Owner direction recorded: there will be no
 additional contributors to this repository, including no additional AI review sessions; pushes
 are authorized to proceed.
+
+## 2026-12-15 — Phase 3b: criterion labeling through the honesty kernel; live smoke and three real-world fixes
+
+- **Task:** Proceed with P3b after owner confirmations (sync verified, pushes authorized).
+  Owner's Gemini key validated first: live embedding smoke passed - gemini-embedding-001 returns
+  3072-dim vectors via the OpenAI-compatible endpoint; related-text cosine sanity check held.
+- **Built:** `src/closer2home/labeling.py` (CriterionSpec, extraction prompt contract, fail-loud
+  parser, FIELD_UNIT mapping age<->years and performance_status<->score, label_criterion through
+  kernel.evaluate_numeric with an explicit caller-supplied confirmed_facts set - strict by default,
+  label_trial, summarize_findings, stated_fields); `GeminiEmbedder` wrapper in embeddings.py;
+  `scripts/rank_label_smoke.py` (end-to-end live smoke: rank a capped diagnosis-matched slice of
+  the local store with Gemini, label criteria through Groq chat). Tests: 98 -> 124 green.
+- **Live finding 1 - reasoning-model output budget:** gpt-oss-120b spent the entire default output
+  budget on chain-of-thought for an 8.3K-char prompt and returned EMPTY content (finish_reason=
+  length); llm.chat passed "" downstream and the parser failed confusingly. Fixed: chat now sends
+  max_tokens=8192 by default (verified live: finish_reason=stop, valid JSON) and raises LlmError on
+  empty content including the finish_reason - fail loud, actionable.
+- **Live finding 2 - unitless criteria:** real eligibility texts contain unitless scores (ECOG);
+  the parser's "unit as written" rule rejected whole trials over one. Fixed: missing units are
+  accepted and always judged uncertain ("mapping it to a field would be a silent conversion") -
+  parser strictness aligned with kernel semantics instead of exceeding them.
+- **Live finding 3 - false MET from blind unit mapping (the important one):** "No other malignancy
+  within the past 2 years" was extracted as min/2/"years" and judged MET against age=63, because
+  the unit map sent every "years" criterion to the age field. Fixed: deterministic keyword
+  corroboration - a mappable unit is necessary but not sufficient; the criterion text must
+  reference its field (word-boundary "age"; "ecog"/"performance status") before any verdict, else
+  uncertain ("attribution would be a guess"). Regression tests added; live re-run confirmed the
+  false MET became uncertain while legitimate age criteria still judge met. The keyword set is
+  deliberately minimal (fails toward uncertain); expanding it is an evidence-driven tuning knob.
+- **Test-authoring slips caught by the suite again:** an end-to-end test expected not_met on an
+  unconfirmed field (kernel correctly returned uncertain - second time the suite has caught my own
+  wrong expectation), and a test insertion landed between @pytest.mark.parametrize and its def
+  (collection error). Both fixed immediately; recorded because the pattern is itself evidence the
+  honesty discipline works on its author.
+- **Observed, not fixed:** extraction granularity varies run-to-run at temperature 0 (39 vs 16
+  criteria for the same trial across runs) - model nondeterminism; verdicts stay honest either way.
+  Prompt/temperature tuning is a later decision, noted here so the variance is on record.
+- **Smoke results:** STRICT mode - anchor ranked #1 of 25 candidates (similarity 0.7336), all
+  criteria uncertain by design (unconfirmed facts, unmappable units, prose). CONFIRM-STATED mode -
+  age criterion met ("value 63 satisfies >= 18 years"), time-window criterion correctly uncertain
+  after the corroboration fix; assumption printed loudly in both runs. No keys ever printed.

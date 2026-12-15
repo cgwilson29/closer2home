@@ -110,3 +110,18 @@ def test_embed_empty_texts_short_circuits():
 
     settings = embeddings.EmbeddingSettings(base_url="https://x", key="k", model="m")
     assert embeddings.embed(settings, [], opener=boom) == []
+
+
+def test_gemini_embedder_wraps_settings_and_client(monkeypatch):
+    calls = {}
+
+    def fake_embed(settings, texts, **kw):
+        calls["settings"] = settings
+        calls["texts"] = texts
+        return [[0.1, 0.2] for _ in texts]
+
+    monkeypatch.setattr(embeddings, "embed", fake_embed)
+    s = embeddings.EmbeddingSettings(base_url="https://x", key="k", model="m")
+    emb = embeddings.GeminiEmbedder(settings=s)
+    assert emb.embed(["a", "b"]) == [[0.1, 0.2], [0.1, 0.2]]
+    assert calls["texts"] == ["a", "b"] and calls["settings"] is s

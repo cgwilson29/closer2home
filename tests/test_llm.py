@@ -143,6 +143,28 @@ def test_chat_gives_up_after_max_retries():
     assert "429" in str(excinfo.value)
 
 
+def test_chat_sends_max_tokens_by_default():
+    captured = {}
+
+    def fake_opener(request, timeout=None):
+        captured["body"] = json.loads(request.data.decode())
+        return FakeResponse({"choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}]})
+
+    settings = llm.LlmSettings(provider="groq", base_url="https://x", key="k", model="m")
+    out = llm.chat(settings, [], opener=fake_opener)
+    assert out == "ok" and captured["body"]["max_tokens"] == 8192
+
+
+def test_chat_raises_loudly_on_empty_content_with_finish_reason():
+    def fake_opener(request, timeout=None):
+        return FakeResponse({"choices": [{"message": {"content": ""}, "finish_reason": "length"}]})
+
+    settings = llm.LlmSettings(provider="groq", base_url="https://x", key="k", model="m")
+    with pytest.raises(llm.LlmError) as excinfo:
+        llm.chat(settings, [], opener=fake_opener)
+    assert "length" in str(excinfo.value) and "max_tokens" in str(excinfo.value)
+
+
 def test_chat_raises_on_unexpected_shape():
     def fake_opener(request, timeout=None):
         return FakeResponse({"unexpected": True})
