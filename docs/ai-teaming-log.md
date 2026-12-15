@@ -79,3 +79,30 @@ during the work, not reconstructed. The author is responsible for all submitted 
   OpenRouter :free fallback — all OpenAI-compatible with the existing client design.
 - **Status:** DRAFT pending clinician adjudication (Cameron Wilson). No label in this set is
   clinical truth until reviewed against the stored eligibility text and confirmed.
+
+## 2026-12-14 — LLM wiring live + first scored extraction (Phase 2 close)
+
+- **Tool:** LM Studio Bionic agent session (model: Claude); Groq API via openai/gpt-oss-120b.
+- **Task:** Wire the provider-agnostic OpenAI-compatible client (llm.py), .env key handling,
+  and an intake smoke script; run the first live extraction against C2H-01's gold profile and
+  score it with the evaluation harness.
+- **Key safety:** Cameron pasted his Groq key directly into the git-ignored .env; it never
+  passed through chat and is never committed. Error paths are tested to not leak keys.
+- **Verified by hand afterward:** two independent live runs of C2H-01 produced identical
+  verdict counts (4 correct + 3 correct_blank, 5 wrong, missed/added_unstated/invented all 0).
+  After a transient display anomaly in the first run's summary line, summarize() was checked
+  three ways (code read, synthetic probe covering all six statuses, live re-run) and confirmed
+  correct; a regression test now pins the breakdown contract.
+- **Real-world discovery:** Groq requires fully-qualified model IDs — bare "gpt-oss-120b"
+  returns HTTP 404 model_not_found. Fixed the default to "openai/gpt-oss-120b" after querying
+  the account's /models endpoint (11 models available on the free key).
+- **Extraction findings (adjudication input for the clinician):** all five "wrong" verdicts are
+  vocabulary/format mismatches on free-text fields, not clinical errors or hallucinations:
+  cancer_type 'nsclc' vs gold 'lung'; diagnosis paraphrased; performance_status echoed as
+  'ecog 1' instead of bare 1; sex abbreviated 'f' vs 'female'; stage carried an '(n2)' suffix.
+  Honesty behavior was perfect on the first live call: zero invented, zero added_unstated,
+  zero missed — no ICD fabrication, unstated fields left blank.
+- **Decisions pending (Cameron):** tighten the prompt contract (bare values + controlled
+  cancer_type vocabulary) before touching any scoring semantics; whether narrow synonym
+  normalization (sex f/male etc.) belongs in schema.normalize; what the controlled cancer_type
+  list should be. No loosening of scoring without adjudication.

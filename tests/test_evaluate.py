@@ -74,6 +74,13 @@ def test_summarize_counts():
     assert s["pct_correct"] == 25.0
 
 
+def test_summarize_includes_correct_blank_breakdown():
+    s = summarize(score_extraction({"age": 67, "stage": None}, {"age": 67}))
+    assert s["correct"] == 2          # combined headline (correct + correct_blank)
+    assert s["correct_blank"] == 1    # breakdown key must survive into the summary
+    assert s["checked"] == 2
+
+
 def test_summarize_empty_run_is_none_not_zero():
     s = summarize([])
     assert s["checked"] == 0
