@@ -84,6 +84,7 @@ Streamlit app ── explain.py (plain language, F-K band 6-8 check)
 | rank.py | Prefilter, similarity, labeling pipeline | Similarity can never flip a failed cutoff to met | yes |
 | explain.py | Plain-language rewrite of match results | Flesch-Kincaid band 6-8; downward-only bounded rewrite loop; below-band flagged honestly, never forced upward | yes |
 | qa.py | Answers about the clinician-kept trials (1-3) only | Refuses outside one-to-three keeps; cites sources ([trial:<nct>] / [profile:<field>]); blocks "you qualify" claims | yes |
+| speech.py | Voice-to-text for dictation and patient questions (Groq whisper, owner-approved) | Fail loud on empty transcript; key never in errors; injectable opener | yes |
 
 **Stack:** Python 3.12+ (Community Cloud deploys on its offered version and cannot change it
 later — target 3.12 compatibility) · uv (lockfile committed) · Streamlit · SQLite · pytest +
@@ -209,9 +210,9 @@ No external deadlines; each phase still ends in something runnable, tested, and 
   message. The library gate is updated now (qa.py accepts one-to-three keeps); the selection
   workflow and patient view land in Phase 5's demo tutorial unless pulled earlier by owner request.
 - Clinician intake accepts **clinical note upload for text scraping** (the intake.py path exists;
-  file-parsing UI is Phase 5) and **voice input** Dragonfly-style - Groq whisper-large-v3 /
-  -turbo are available on the project key (probed 2026-12-15), the recommended voice path pending
-  owner sign-off.
+  file-parsing UI is Phase 5; formats decided December 15: plain text + PDF + DOC/docx, legacy .doc
+  pending assessment) and **voice input** Dragonfly-style - Groq whisper approved by owner sign-off
+  December 15 (§12 item 14); speech.py transport shipped and live-proven, UI wiring in Phase 5.
 - Patient side offers **typed or spoken questions** answered about the selected trials (qa.py is
   ready; speech-to-text rides the same whisper decision).
 
@@ -265,12 +266,15 @@ with the December 14 planning sessions.
     grade 6-8 band with downward-only bounded correction (below-band results are flagged,
     never forced upward); the keep gate relaxed from exactly-one to clinician-selected
     one-to-three trials. Both implemented in explain.py/qa.py and tested.
+14. Voice input provider (December 15, owner sign-off "go for launch"): Groq whisper on the
+    project key - `whisper-large-v3` default, `CLOSER2HOME_SPEECH_MODEL` override (e.g.,
+    `-turbo` for latency-sensitive use). Library client shipped in speech.py with fake-opener
+    tests and a live transcription proof; UI wiring (st.audio_input dictation) lands in Phase 5.
+15. Note-upload formats (December 15, owner decision): plain text + PDF + DOC/docx. Legacy .doc is
+    flagged for Phase 5 assessment - the binary format needs a converter or dedicated dependency;
+    v1 targets .txt/.pdf/.docx with .doc explicitly pending that assessment.
 
 **Open:**
-- Voice input provider confirmation: Groq `whisper-large-v3` / `-turbo` available on the project
-  key (probed 2026-12-15) - recommended for clinician voice intake and patient spoken questions;
-  owner sign-off pending before implementation.
-- Note-upload file formats for v1: plain text only, or add PDF/DOCX parsing dependencies?
 - Custom domain for the portfolio site: yes/no, and name.
 - Repo visibility flip date: repo is designed public-safe (reference docs and secrets are
   git-ignored); flip when Phase 1 lands something worth showing.

@@ -416,3 +416,25 @@ are authorized to proceed.
   post-keep answer passed both guards (citations present, zero eligibility claims).
 - **Tests:** suites rewritten for band + multi-trial semantics, including self-validating fixtures
   (test_fixtures_land_where_the_tests_claim) and a below-band no-upward-correction test. 146 green.
+
+## 2026-12-15 — Owner decisions recorded; voice path launched at the library level
+
+- **Decisions (Cameron Wilson):** (1) voice provider sign-off - "Go for launch" on Groq
+  whisper-large-v3(-turbo); (2) note-upload formats: plain text + PDF/doc/docx, with legacy .doc
+  flagged for Phase 5 assessment (binary format needs a converter or dedicated dependency);
+  (3) Phase 5 proceeds as planned - selection workflow and patient view not pulled forward.
+  Recorded in ARCHITECTURE.md §12 items 14-15; product direction block and §4 module table updated.
+- **Built:** `src/closer2home/speech.py` - OpenAI-compatible /audio/transcriptions client for Groq
+  whisper (stdlib multipart encoder, injectable opener, 429 retry with backoff, empty transcript
+  fails loud because silence is not an answer, errors never contain key material). Settings reuse
+  the chat provider resolution (one Groq key for everything) with a CLOSER2HOME_SPEECH_MODEL override.
+- **Bug caught by the suite on first run:** speech.py called llm.load_settings positionally; its
+  first positional parameter is `provider`, so a Path bound there and crashed deep inside llm.py
+  with a confusing AttributeError. Fixed at the call site (keyword argument). Hardening note for
+  later: load_settings could type-check `provider` to make that failure mode self-describing.
+- **Live transcription proof:** macOS `say` -> afconvert WAV (232,888 bytes) -> Groq
+  whisper-large-v3 returned: "This is a closer to home voice transcription test for clinical trial
+  matching dictation." - word-perfect except the model spelled out "closer2home" as "closer to
+  home", which the team considers appropriate branding. No key material printed.
+- **Tests:** +9 fake-opener speech tests; 155 green. UI wiring (st.audio_input dictation for
+  clinician intake and patient questions) lands in Phase 5 per plan.
