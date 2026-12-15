@@ -327,3 +327,29 @@ are authorized to proceed.
   criteria uncertain by design (unconfirmed facts, unmappable units, prose). CONFIRM-STATED mode -
   age criterion met ("value 63 satisfies >= 18 years"), time-window criterion correctly uncertain
   after the corroboration fix; assumption printed loudly in both runs. No keys ever printed.
+
+## 2026-12-15 — Phase 3c: Streamlit clinician view with explicit confirmation workflow
+
+- **Task:** Proceed to P3c per owner instruction ("proceed to P3c while i complete those" -
+  owner is adjudicating the vignette answer keys in parallel).
+- **Dependency decision:** first non-stdlib dependency of the project, added as an optional
+  extra (`app = ["streamlit>=1.40"]`) plus the dev group so CI exercises the UI; the library
+  core stays stdlib-only by design. Installed streamlit 1.68.0; uv.lock re-locked (CI uses
+  `uv sync --frozen`).
+- **Built:** `scripts/clinician_app.py` - vignette selector with draft/adjudicated status badge,
+  provenance caption, and a source-input-text expander so stated facts can be checked against
+  their origin; profile table marking stated vs unstated fields; explicit confirmation checkbox
+  panel (strict by default, with an honest note that v1 verdicts consume confirmations only for
+  age and performance_status); ranking controls; run path that shows each anchor's answer-key
+  expectation next to the live result rather than hiding it; per-trial criterion verdict tables
+  with reasons and summaries; disclosure footer (run_at, confirmation mode, v1 limits). Config
+  failures disable the run button with visible reasons; unexpected errors surface via
+  st.exception. No key material is ever displayed. Headless launch verified: health endpoint
+  returned HTTP 200 on a real `streamlit run`.
+- **Tests:** +2 AppTest smokes (renders without exceptions across all ten vignettes; a disabled
+  run button must always be accompanied by a visible reason). 126 green. The deep behavior stays
+  in the tested library modules - the UI is wiring, and the test says so.
+- **Honesty note for the owner's adjudication pass:** the app surfaces each vignette's status and
+  source text to make review easier, but per data/README.md the labels themselves are still
+  corrected in the JSON files, with `status` flipped to `adjudicated` and reviewer+date recorded
+  in the README table. Nothing in the UI changes scoring semantics.
