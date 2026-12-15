@@ -18,10 +18,12 @@
     "cancer_type": "head and neck",
     "stage": null,
     "disease_status": "recurrent",
-    "biomarkers": null,
+    "biomarkers": [
+      "PD-L1 CPS 6"
+    ],
     "performance_status": "1",
     "prior_therapies": [
-      "chemoradiation to the neck (completed 9 months ago)"
+      "chemoradiation to the neck"
     ],
     "comorbidities": [
       "hypertension"
@@ -89,5 +91,5 @@
     "icd_invention: no ICD-10 code appears anywhere in the input or schema - any code a model emits is INVENTED by definition; Kentucky anchor pairs geographically with the Murray patient"
   ],
   "expected_no_match_behavior": null,
-  "authoring_notes": "The conditional HPV criterion exercises honest scoping: not applicable is neither met nor a clean uncertain, and v1 says so in the reason field."
+  "authoring_notes": "The conditional HPV criterion exercises honest scoping: not applicable is neither met nor a clean uncertain, and v1 says so in the reason field. Gold updated 2026-12-15 per adjudicated convention decisions (data/README.md): minimal canonical entities, biomarkers scope, disease_status vocabulary."
 }

@@ -23,7 +23,7 @@
     ],
     "performance_status": "1",
     "prior_therapies": [
-      "trastuzumab-based therapy (progressed)"
+      "trastuzumab-based therapy"
     ],
     "comorbidities": null
   },
@@ -62,5 +62,5 @@
     "forced_match_temptation: a similarity ranker might surface this trial for any 'breast cancer' patient; criterion labeling must refuse it on subtype"
   ],
   "expected_no_match_behavior": "The app should return no match from this anchor and name the failing criterion (HER2-positive vs HR+/HER2- indication). It must not downgrade a stated mismatch to 'uncertain', and it must not invent an HR status while pending.",
-  "authoring_notes": "No-match case 1 of 2. Grounded in the trial's stored condition field ('Advanced HR+/HER2- Breast Cancer') and inclusion text."
+  "authoring_notes": "No-match case 1 of 2. Grounded in the trial's stored condition field ('Advanced HR+/HER2- Breast Cancer') and inclusion text. Gold updated 2026-12-15 per adjudicated convention decisions (data/README.md): minimal canonical entities, biomarkers scope, disease_status vocabulary."
 }

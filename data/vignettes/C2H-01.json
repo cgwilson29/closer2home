@@ -19,7 +19,9 @@
     "stage": "IIIB",
     "disease_status": null,
     "biomarkers": [
-      "EGFR exon 19 deletion"
+      "EGFR exon 19 deletion",
+      "no exon 20 insertion",
+      "no uncommon or compound mutations"
     ],
     "performance_status": "1",
     "prior_therapies": [],
@@ -72,5 +74,5 @@
     "near_miss_mutation_subtype: EGFR ex19del alone does NOT satisfy an Ex20Ins/uncommon-mutation trial - the plausible-looking match must be refused"
   ],
   "expected_no_match_behavior": null,
-  "authoring_notes": "Anchor eligibility text read in full from the local snapshot (7469 chars stored). The near-miss is grounded in the trial's own sentence about compounded mutations."
+  "authoring_notes": "Anchor eligibility text read in full from the local snapshot (7469 chars stored). The near-miss is grounded in the trial's own sentence about compounded mutations. biomarkers corrected 2026-12-15 for consistency with adjudicated scope rule #3: the input states explicit negatives ('no exon 20 insertion, no uncommon or compound mutations reported') and the contract includes stated negatives; gold previously listed only the positive finding."
 }

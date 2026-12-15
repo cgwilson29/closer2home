@@ -17,8 +17,12 @@
     "diagnosis": "newly diagnosed symptomatic multiple myeloma",
     "cancer_type": "myeloma",
     "stage": null,
-    "disease_status": null,
-    "biomarkers": null,
+    "disease_status": "newly diagnosed",
+    "biomarkers": [
+      "normal karyotype",
+      "no del(17p)",
+      "TP53 wild-type by NGS"
+    ],
     "performance_status": "1",
     "prior_therapies": [],
     "comorbidities": [
@@ -69,5 +73,5 @@
     "stated_failure_vs_missing_data: beta-2M 3.1 and wild-type TP53 are STATED facts that fail the high-risk definition - this must be labeled not_met, distinct from C2H-02's missing-data uncertainty"
   ],
   "expected_no_match_behavior": "The app should return no match from this anchor and cite the failing high-risk definition with the stated values. It must not soften a stated mismatch into 'uncertain' just because the patient otherwise looks eligible.",
-  "authoring_notes": "No-match case 2 of 2. Missouri anchor pairs geographically with the Mexico MO patient."
+  "authoring_notes": "No-match case 2 of 2. Missouri anchor pairs geographically with the Mexico MO patient. Gold updated 2026-12-15 per adjudicated convention decisions (data/README.md): minimal canonical entities, biomarkers scope, disease_status vocabulary."
 }

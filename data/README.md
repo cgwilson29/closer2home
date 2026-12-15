@@ -48,42 +48,63 @@ any label here as clinical truth.
 ## Comparison rules (v1, decided 2026-12-14)
 
 Scoring uses explicit rules defined in `src/closer2home/evaluate.py` (R1-R6):
-normalization via `schema.normalize`; sex aliases f/m fold to female/male; stage is
-compared after stripping parentheticals and "stage"/"figo stage" prefixes; diagnosis
-accepts whole-token containment in either direction; cancer_type is strict equality
-against the controlled vocabulary; everything else is strict normalized equality.
-No rule converts units, imputes missing data, or resolves conflicts.
+normalization via `schema.normalize`; alias folding covers sex (f/m -> female/male),
+state names <-> two-letter postal codes, and explicit-none list items ("none",
+"none yet", "nil", "n/a"); stage is compared after stripping parentheticals and
+"stage"/"figo stage" prefixes; diagnosis accepts whole-token containment in either
+direction; cancer_type is strict equality against the controlled vocabulary;
+everything else is strict normalized equality. No rule converts units, imputes
+missing data, or resolves conflicts.
 
 The `cancer_type` vocabulary (`schema.CANCER_TYPES`) names the primary site/organ
 system for all major cancer conditions. The clinical hierarchy stays spread across
 fields on purpose: histologic type in `diagnosis`, biomarkers/subtype in
 `biomarkers`, stage in `stage`.
 
-## Pending convention decisions (raised by the first full eval, 2026-12-15)
+## Resolved conventions (adjudicated by Cameron Wilson, 2026-12-15)
 
-These emerged from real runs; none has been applied to scoring or gold data without
-adjudication. Each lists the evidence vignettes.
+The six questions raised by the first full eval were adjudicated ("apply recommendations")
+and applied:
 
-1. **State aliases** — fold "north dakota" <-> "nd" (and DC + territories) in normalize,
-   like the approved sex aliases. Evidence: C2H-03/06/09 location_state verdicts.
-2. **Gold annotation style for list fields** — gold entries should be minimal canonical
-   entities ("folfirinox"); temporal/progression annotations belong in authoring_notes or
-   criterion labels, not inside extractable values. Evidence: C2H-02/03/04/06/10
-   prior_therapies, C2H-09 comorbidities.
-3. **biomarkers scope** — propose: molecular/genomic alterations and companion-diagnostic
-   findings as stated (including explicit negatives like "TP53 wild-type"); lab values
-   (CA-125, counts) never belong here. Consequences: C2H-08 gold should include the stated
-   cytogenetics (authoring inconsistency); C2H-07's CA-125 extraction stays wrong (correct
-   behavior); C2H-10's CPS placement needs a ruling. Evidence: C2H-07/08/10.
-4. **disease_status vocabulary** — contract rule proposing one short canonical term as
-   stated (metastatic / recurrent / progressive / stable / newly diagnosed) or null; decide
-   whether "newly diagnosed" counts (affects C2H-07 gold). Evidence: C2H-04 verbose phrase,
-   C2H-06 colloquial echo, C2H-07 added_unstated.
-5. **diagnosis abbreviation policy** — prompt should instruct expanding common abbreviations
-   (NSCLC -> non-small cell lung cancer) so canonical golds are reachable, or golds adopt
-   as-stated phrasing. Evidence: C2H-01 diagnosis verdict.
-6. **Explicit-none folding** — treat "none yet"/"nil"/"n/a" statements in list fields as
-   empty (prior_therapies). Evidence: C2H-08 prior_therapies added_unstated.
+1. **State aliases** - state names fold to two-letter postal codes in normalize; exact
+   full-string matches only (free text is never touched); DC included, territories deferred.
+2. **Gold annotation style** - gold list entries are minimal canonical entities; temporal/
+   progression annotations live in criterion labels and authoring_notes, not inside
+   extractable values. Applied to C2H-02/03/04/06/10 prior_therapies.
+3. **biomarkers scope** - molecular/genomic alterations and companion-diagnostic findings
+   as stated, including explicit negatives; lab values never belong here (contract line in
+   the prompt). C2H-08 gold now includes the form's stated cytogenetics (authoring
+   inconsistency fixed); C2H-10 gold includes PD-L1 CPS 6; C2H-07 unchanged - a CA-125
+   extraction stays wrong by design.
+4. **disease_status vocabulary** - exactly one short term from {metastatic, recurrent,
+   progressive, stable, newly diagnosed}, as stated or plainly described (plain language
+   maps to the closest listed term), else null. "Newly diagnosed" counts: C2H-07 and
+   C2H-08 golds updated; C2H-06 simplified to "recurrent" (unresectable stays in the
+   diagnosis string); C2H-05 unchanged - "castration-resistant" is not a vocabulary term.
+5. **diagnosis abbreviation policy** - the prompt instructs expanding common abbreviations
+   (NSCLC/SCLC/HCC); golds stay canonical; R4 containment absorbs word-order and verbosity.
+6. **Explicit-none folding** - none-statements fold to empty inside list fields during
+   normalization.
+
+Also corrected while applying these: C2H-09's gold comorbidity was over-specified
+("cirrhosis due to hepatitis C" - cirrhosis was never stated); now "hepatitis C". Every
+touched vignette discloses the change in its authoring_notes.
+
+### Round 2 findings (post-adjudication eval, awaiting decision)
+
+1. **List-field wording variance** - as-stated extraction vs minimal-entity gold still
+   mismatches on strict set equality: "KRAS G12V mutation" vs "KRAS G12V"; "surgery" vs
+   "surgical resection"; negative phrasing ("no X" / "X negative" / "X not detected");
+   assay annotations ("TP53 wild-type by NGS"). Options: a documented phrase-normalization
+   rule, or accept these as standing findings. Evidence: C2H-01/03/08/09.
+2. **disease_status tie-break** - when two listed terms are both plainly described (C2H-06:
+   "came back" = recurrent AND "growing again on treatment" = progressive), the one-term
+   field forces a choice. Options: a documented precedence, or treat multi-term inputs as
+   adjudication findings by design. Evidence: C2H-06.
+3. **Granularity and borderline inference** - C2H-09 "liver disease from hepatitis C": one
+   entity or two? And does narrative context ("found this spring", untreated) count as
+   plainly describing "newly diagnosed"? Current golds: single entity; null status (the
+   model's inference stays flagged added_unstated). Evidence: C2H-09.
 
 ## Adjudication workflow
 

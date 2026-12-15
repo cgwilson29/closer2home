@@ -37,6 +37,32 @@ LIST_FIELDS: frozenset[str] = frozenset(
 # Case is already handled by lowercasing; this covers the bare-letter forms.
 SEX_ALIASES: dict[str, str] = {"f": "female", "m": "male"}
 
+# Decision 2026-12-15 (adjudicated): state names fold to two-letter postal codes -
+# the canonical form used in gold profiles. Exact full-string matches only, so a
+# state name inside free text is never touched. Extensible; DC included, territories
+# deferred until a vignette needs one.
+_STATES = [
+    ("al", "alabama"), ("ak", "alaska"), ("az", "arizona"), ("ar", "arkansas"),
+    ("ca", "california"), ("co", "colorado"), ("ct", "connecticut"), ("de", "delaware"),
+    ("dc", "district of columbia"), ("fl", "florida"), ("ga", "georgia"), ("hi", "hawaii"),
+    ("id", "idaho"), ("il", "illinois"), ("in", "indiana"), ("ia", "iowa"),
+    ("ks", "kansas"), ("ky", "kentucky"), ("la", "louisiana"), ("me", "maine"),
+    ("md", "maryland"), ("ma", "massachusetts"), ("mi", "michigan"), ("mn", "minnesota"),
+    ("ms", "mississippi"), ("mo", "missouri"), ("mt", "montana"), ("ne", "nebraska"),
+    ("nv", "nevada"), ("nh", "new hampshire"), ("nj", "new jersey"), ("nm", "new mexico"),
+    ("ny", "new york"), ("nc", "north carolina"), ("nd", "north dakota"), ("oh", "ohio"),
+    ("ok", "oklahoma"), ("or", "oregon"), ("pa", "pennsylvania"), ("ri", "rhode island"),
+    ("sc", "south carolina"), ("sd", "south dakota"), ("tn", "tennessee"), ("tx", "texas"),
+    ("ut", "utah"), ("vt", "vermont"), ("va", "virginia"), ("wa", "washington"),
+    ("wv", "west virginia"), ("wi", "wisconsin"), ("wy", "wyoming"),
+]
+STATE_ALIASES: dict[str, str] = {name: code for code, name in _STATES}
+STATE_ALIASES.update({code: code for code, _ in _STATES})
+
+# Decision 2026-12-15 (adjudicated): an explicit-none statement inside a list field
+# means the same as an empty list. Applied per item during normalization.
+NONE_VALUES: frozenset[str] = frozenset({"none", "none yet", "nil", "n/a"})
+
 # Decision 2026-12-14 (Cameron Wilson): cancer_type names the primary site /
 # organ system for all major cancer conditions. The clinical hierarchy stays
 # spread across fields on purpose - histologic type lives in `diagnosis`,
@@ -76,14 +102,16 @@ def normalize(value):
         s = " ".join(value.split()).lower()
         if not s:
             return None
-        s = SEX_ALIASES.get(s, s)  # f/F -> female, m/M -> male (decision R2)
+        s = SEX_ALIASES.get(s, s)  # f/F -> female, m/M -> male (rule R2)
+        s = STATE_ALIASES.get(s, s)  # state names <-> postal codes (rule R2)
         try:
             return float(s)
         except ValueError:
             return s
     if isinstance(value, (list, tuple)):
         items = [normalize(v) for v in value]
-        items = [i for i in items if i is not None]
+        # explicit-none statements fold away ("none yet" == empty list)
+        items = [i for i in items if i is not None and str(i) not in NONE_VALUES]
         if not items:
             return None
         return tuple(sorted(set(items), key=str))

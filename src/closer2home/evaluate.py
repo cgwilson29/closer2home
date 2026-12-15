@@ -17,7 +17,9 @@ Comparison rules v1 (decided 2026-12-14, adjudicated by Cameron Wilson):
 
     R1  every comparison goes through schema.normalize (case/whitespace folding,
         numeric strings fold to floats, lists are order-insensitive and deduped)
-    R2  sex aliases: f/F -> female, m/M -> male (applied inside normalize)
+    R2  alias folding inside normalize: sex f/F -> female, m/M -> male; state names
+        <-> two-letter postal codes; explicit-none list items ("none", "none yet",
+        "nil", "n/a") fold to empty (adjudicated 2026-12-15)
     R3  stage: parenthetical annotations and "stage"/"figo stage" prefixes are
         stripped before comparison ("iiib (n2)" == "iiib")
     R4  diagnosis: equal after normalization OR one is a whole-token substring

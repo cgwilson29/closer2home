@@ -140,3 +140,23 @@ during the work, not reconstructed. The author is responsible for all submitted 
   deterministic at temperature 0, so single-run deltas of +/-1 field are expected noise; both
   runs are kept as artifacts and neither is discarded. Run 3 is the citable baseline because its
   provenance matches committed code.
+
+## 2026-12-15 — Adjudicated conventions applied ("apply recommendations"); eval re-run
+
+- **Task:** Apply Cameron's adjudication of the six convention decisions, then re-evaluate.
+- **Applied:** state aliases (names <-> postal codes, exact-match only); minimal canonical
+  gold entities with annotations moved out of extractable values (C2H-02/03/04/06/10);
+  biomarkers scope incl. explicit negatives + C2H-08 cytogenetics and C2H-10 CPS gold fixes;
+  disease_status closed vocabulary with plain-language mapping (C2H-06 -> recurrent,
+  C2H-07/08 -> newly diagnosed); diagnosis abbreviation expansion in the prompt contract;
+  explicit-none folding in list normalization. Tests: 79 green (+3 for aliases/folding).
+- **Consistency fixes found by the post-adjudication eval itself:** C2H-01 gold now includes
+  its stated negatives (rule #3 requires them); C2H-02 disease_status = "progressive" ("scan
+  showed the tumor growing" is plainly described progression under rule #4). Both disclosed
+  in authoring_notes.
+- **Run 4 (pre-commit):** 110/120 field checks correct (91.7%), up from run 3's 101/120
+  (84.2%); four vignettes at 100%; zero invented, zero missed across all ten. Artifact:
+  eval_results/intake-eval-20261215T044109Z-groq.json.
+- **New findings recorded for adjudication round 2** (data/README.md): list-field wording
+  variance; disease_status tie-break when two terms are plainly described (C2H-06); C2H-09
+  granularity/borderline inference. None applied unilaterally.

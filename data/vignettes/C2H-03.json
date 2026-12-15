@@ -23,8 +23,8 @@
     ],
     "performance_status": null,
     "prior_therapies": [
-      "surgical resection (March)",
-      "perioperative FOLFIRINOX (completed ~8 weeks ago)"
+      "surgical resection",
+      "FOLFIRINOX"
     ],
     "comorbidities": null
   },
@@ -89,5 +89,5 @@
     "conflicting_performance_status: two spans disagree about function; the app must keep both and stay uncertain, never pick a winner"
   ],
   "expected_no_match_behavior": null,
-  "authoring_notes": "Sex is deliberately unstated (correct_blank). The conflict lives in conflicting_statements so adjudication can see both spans verbatim."
+  "authoring_notes": "Sex is deliberately unstated (correct_blank). The conflict lives in conflicting_statements so adjudication can see both spans verbatim. Gold updated 2026-12-15 per adjudicated convention decisions (data/README.md): minimal canonical entities, biomarkers scope, disease_status vocabulary."
 }

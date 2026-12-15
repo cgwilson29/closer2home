@@ -51,3 +51,21 @@ def test_cancer_types_vocabulary_sane():
     assert len(CANCER_TYPES) == len(set(CANCER_TYPES))
     for term in CANCER_TYPES:
         assert term == term.lower().strip()
+
+
+def test_state_aliases_fold_to_postal():
+    assert normalize("North Dakota") == "nd"
+    assert normalize("NEW MEXICO") == "nm"
+    assert normalize("Va") == "va"
+    assert normalize("nd") == "nd"
+
+
+def test_state_alias_never_touches_free_text():
+    # exact full-string matches only - a state name inside longer text stays put
+    assert normalize("lung cancer in north dakota") == "lung cancer in north dakota"
+
+
+def test_explicit_none_items_fold_to_empty_in_lists():
+    assert normalize(["none yet"]) is None
+    assert normalize(["nil", "n/a"]) is None
+    assert normalize(["EGFR exon 19 del", "nil"]) == ("egfr exon 19 del",)

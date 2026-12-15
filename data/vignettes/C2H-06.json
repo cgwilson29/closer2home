@@ -17,11 +17,11 @@
     "diagnosis": "unresectable recurrent cutaneous melanoma",
     "cancer_type": "melanoma",
     "stage": null,
-    "disease_status": "recurrent, unresectable",
+    "disease_status": "recurrent",
     "biomarkers": null,
     "performance_status": "2",
     "prior_therapies": [
-      "pembrolizumab (progressed on treatment)"
+      "pembrolizumab"
     ],
     "comorbidities": null
   },
@@ -72,5 +72,5 @@
     "failed_numeric_cutoff: ECOG 2 vs required 0-1 must stay not_met even though everything else about the patient fits - this is the kernel's headline demo"
   ],
   "expected_no_match_behavior": null,
-  "authoring_notes": "Sex deliberately unstated. The GPER criterion shows missing genetic evidence staying uncertain rather than assumed. Input corrected 2026-12-14 after the first full eval: the original draft never stated the location its gold profile claims; the harness caught it as 'missed' fields."
+  "authoring_notes": "Sex deliberately unstated. The GPER criterion shows missing genetic evidence staying uncertain rather than assumed. Input corrected 2026-12-14 after the first full eval: the original draft never stated the location its gold profile claims; the harness caught it as 'missed' fields. Gold updated 2026-12-15 per adjudicated convention decisions (data/README.md): minimal canonical entities, biomarkers scope, disease_status vocabulary."
 }

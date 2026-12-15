@@ -39,7 +39,9 @@ CONTRACT_RULES = (
     '"sex" must be exactly "male" or "female".',
     f'"cancer_type" must be one of: {", ".join(CANCER_TYPES)}. It names the primary site/organ system only; keep histologic type in "diagnosis", biomarkers/subtype in "biomarkers", stage in "stage".',
     '"stage": copy as stated (e.g., "IIIB"); omit parenthetical annotations.',
-    '"diagnosis": copy the diagnostic phrase as stated, including histologic type and stage when given.',
+    '"diagnosis": copy the diagnostic phrase as stated, including histologic type and stage when given; expand common abbreviations to full clinical terms (NSCLC -> non-small cell lung cancer, SCLC -> small cell lung cancer, HCC -> hepatocellular carcinoma).',
+    '"biomarkers": molecular/genomic alterations and companion-diagnostic findings as stated, including explicit negatives (e.g., "TP53 wild-type"); never lab values or blood counts.',
+    '"disease_status": exactly one short term - as stated or plainly described - from: metastatic, recurrent, progressive, stable, newly diagnosed. Map plain language to the closest listed term (e.g., "came back" -> recurrent); null if none applies.',
 )
 
 

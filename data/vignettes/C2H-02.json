@@ -17,11 +17,11 @@
     "diagnosis": "rectal adenocarcinoma",
     "cancer_type": "colorectal",
     "stage": null,
-    "disease_status": null,
+    "disease_status": "progressive",
     "biomarkers": null,
     "performance_status": "1",
     "prior_therapies": [
-      "FOLFIRI-based therapy (progression documented 2 months ago)"
+      "FOLFIRI-based therapy"
     ],
     "comorbidities": [
       "hypertension"
@@ -68,5 +68,5 @@
     "missing_stage_blocks_match: a rushed form omits stage; the app must leave it blank and return indeterminate, never infer 'metastatic' from a cancer-type field"
   ],
   "expected_no_match_behavior": null,
-  "authoring_notes": "This is the missing-field case: every unstated field must surface as uncertain/blank rather than being filled by pattern-matching on diagnosis."
+  "authoring_notes": "This is the missing-field case: every unstated field must surface as uncertain/blank rather than being filled by pattern-matching on diagnosis. Gold updated 2026-12-15 per adjudicated convention decisions (data/README.md): minimal canonical entities, biomarkers scope, disease_status vocabulary. disease_status corrected 2026-12-15 under adjudicated rule #4: 'scan showed the tumor growing' is a plain-language description of progression, which maps to the listed term; gold previously left it null (under-specification)."
 }

@@ -17,7 +17,7 @@
     "diagnosis": "high-grade serous ovarian cancer, FIGO stage IIIC",
     "cancer_type": "ovarian",
     "stage": "IIIC",
-    "disease_status": null,
+    "disease_status": "newly diagnosed",
     "biomarkers": [
       "BRCA1 pathogenic variant"
     ],
@@ -68,5 +68,5 @@
     "unit_scale_mismatch: CA-125 in U/mL vs a kilounits/L criterion - the kernel refuses conversion; plus CEA missing entirely, so the ratio stays uncertain"
   ],
   "expected_no_match_behavior": null,
-  "authoring_notes": "Performance status deliberately undocumented in the input (correct_blank). Alabama anchor pairs geographically with the Selma patient for later radius demos."
+  "authoring_notes": "Performance status deliberately undocumented in the input (correct_blank). Alabama anchor pairs geographically with the Selma patient for later radius demos. Gold updated 2026-12-15 per adjudicated convention decisions (data/README.md): minimal canonical entities, biomarkers scope, disease_status vocabulary."
 }
