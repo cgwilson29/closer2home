@@ -209,3 +209,22 @@ during the work, not reconstructed. The author is responsible for all submitted 
   zero invented, zero missed. Run 6 scored 114/120 (95.0%) pre-commit; the one-field composition
   difference is within the documented +/-2 field per-run variance, and both runs sit clearly above
   run 5's 91.7% baseline. Citable formulation: **~94-95%, stable across repeat runs**.
+
+## 2026-12-15 — Round 3 contract fix implemented; eval run 8 (pre-commit)
+
+- **Task:** Implement Cameron's round-3 adjudication ("implement the track 1 contract fix"):
+  nodal/lymph-node involvement alone maps to recurrent; "metastatic" is reserved for stated
+  distant spread. This resolves the run-7 C2H-06 over-selection finding.
+- **Implemented:** prompt-contract clause in intake.CONTRACT_RULES (asserted in tests), disclosed
+  in C2H-06 authoring_notes, documented in data/README.md round-3 section and ARCHITECTURE.md §12
+  item 10. Tests: 82 green (+1 assertion). One test-authoring slip caught immediately: the new
+  assertion was case-sensitive against a mid-sentence capital; fixed to match the file's pattern.
+- **Run 8 (pre-commit):** 115/120 field checks correct (95.8%) - new best, up from run 7's
+  94.2%. C2H-06 flipped to exactly the predicted behavior: disease_status now "recurrent",
+  vignette at 100%. Six vignettes at 100%; zero invented, zero missed. Artifact:
+  eval_results/intake-eval-20261215T144359Z-groq.json.
+- **Remaining verdicts:** C2H-01 biomarkers (documented R6 residual core-wording variance) and
+  diagnosis (recurring stage-drop non-compliance); C2H-03 prior_therapies completeness variance;
+  C2H-09 added_unstated by design (decision #3 working); C2H-10 one wrong verdict.
+- **Provenance note:** run 8 predates this commit; the official artifact is regenerated after
+  committing (run 9).

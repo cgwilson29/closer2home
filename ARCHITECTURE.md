@@ -234,6 +234,8 @@ with the December 14 planning sessions.
    (metastatic > recurrent > progressive > newly diagnosed > stable) and stated in the prompt
    contract; C2H-09 granularity confirmed (single minimal entity; narrative context is not a
    status term). Details and residual limits: `data/README.md`.
+10. disease_status nodal clarification adjudicated and implemented (round 3, December 15): nodal
+    involvement alone = recurrent; "metastatic" reserved for stated distant spread.
 
 **Open:**
 - Explanation/Q&A model choices: intake is settled on Groq; explanation and Q&A may want

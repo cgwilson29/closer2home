@@ -108,6 +108,13 @@ touched vignette discloses the change in its authoring_notes.
    "hepatitis C"); narrative context does NOT map to status terms - a model inference
    there stays flagged added_unstated by design. Disclosed in C2H-09 authoring_notes.
 
+### Round 3 - RESOLVED (adjudicated by Cameron Wilson, 2026-12-15)
+
+4. **disease_status nodal clarification** - lymph-node involvement alone maps to `recurrent`;
+   "metastatic" is reserved for stated distant spread. Prompt contract updated; resolves the
+   run-7 C2H-06 over-selection finding (precedence may induce top-term selection when a nodal
+   recurrence is described).
+
 ## Adjudication workflow
 
 Review each `criteria_labels[]` entry against the trial's stored eligibility text (query the

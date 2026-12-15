@@ -72,3 +72,4 @@ def test_prompt_carries_tightened_contract():
     assert '"sex" must be exactly "male" or "female"' in p
     assert "one of: lung, breast" in p  # controlled vocabulary rendered into the prompt
     assert "omit parenthetical annotations" in p.lower()
+    assert "nodal/lymph-node involvement alone means recurrent" in p.lower()
