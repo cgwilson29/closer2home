@@ -228,3 +228,22 @@ during the work, not reconstructed. The author is responsible for all submitted 
   C2H-09 added_unstated by design (decision #3 working); C2H-10 one wrong verdict.
 - **Provenance note:** run 8 predates this commit; the official artifact is regenerated after
   committing (run 9).
+
+## 2026-12-15 — Unexplained remote commit found during push; inspected, then integrated
+
+- **Event:** `git push` was rejected - origin/main had advanced by exactly one commit not present
+  locally: `56810d4`, authored "Claude <noreply@anthropic.com>", Dec 15 08:29 ET, message "Ignore
+  .env.* variants, keep .env.example - Housekeeping from a secrets audit."
+- **Inspection before integration:** the commit adds exactly two lines to `.gitignore` (`.env.*` and
+  `!.env.example`). No code, no tracked files, no credentials; the remote has no other branches or
+  refs. The content is protective and consistent with this repo's secrets policy, and with the
+  independent verification that `.env` never entered history.
+- **Action taken:** inspected first, then integrated via `git pull --rebase` (linear history kept;
+  the three unpushed local commits replayed cleanly - zero file overlap). Post-rebase: 82 tests
+  green; `.env` and `.env.*` variants confirmed still ignored. Pushed per the owner's standing
+  instruction for this batch.
+- **Open question for the repo owner:** this repository is described as solo with no additional
+  contributors, yet an agent-identity commit was pushed this morning. If Cameron ran another AI
+  session against the repo, that session belongs in this log per project policy; if he did not run
+  it, his GitHub account's authorized apps/tokens should be reviewed and credentials rotated.
+  Owner notified same day; awaiting confirmation.
