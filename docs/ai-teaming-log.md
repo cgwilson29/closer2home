@@ -201,3 +201,11 @@ during the work, not reconstructed. The author is responsible for all submitted 
   added_unstated - by design, decision #3 working.
 - **Provenance note:** run 6 predates this commit; the official artifact is regenerated after
   committing (run 7).
+
+## 2026-12-15 — Official Round-2 baseline (run 7)
+
+- **Run 7 (official):** `eval_results/intake-eval-20261215T142235Z-groq.json`, recorded against
+  the commit containing the round-2 implementation - **113/120 field checks correct (94.2%)**,
+  zero invented, zero missed. Run 6 scored 114/120 (95.0%) pre-commit; the one-field composition
+  difference is within the documented +/-2 field per-run variance, and both runs sit clearly above
+  run 5's 91.7% baseline. Citable formulation: **~94-95%, stable across repeat runs**.
