@@ -131,3 +131,12 @@ during the work, not reconstructed. The author is responsible for all submitted 
   ICD-invention trap held on every vignette.
 - **Provenance note:** run artifacts record the git commit at invocation time; run 2 predates
   this commit, so a final artifact is regenerated after committing to keep provenance exact.
+
+## 2026-12-15 — Official baseline run (post-commit provenance)
+
+- **Run 3 (official):** `eval_results/intake-eval-20261215T033657Z-groq.json`, recorded against
+  commit a68595c - **101/120 field checks correct (84.2%)**, all 10 vignettes scored, zero
+  invented, zero missed. One verdict differs from run 2 (102/120): the API is not perfectly
+  deterministic at temperature 0, so single-run deltas of +/-1 field are expected noise; both
+  runs are kept as artifacts and neither is discarded. Run 3 is the citable baseline because its
+  provenance matches committed code.
