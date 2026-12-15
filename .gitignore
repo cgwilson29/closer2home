@@ -10,6 +10,8 @@ htmlcov/
 
 # Secrets - never commit these
 .env
+.env.*
+!.env.example
 .streamlit/secrets.toml
 *.key
 
