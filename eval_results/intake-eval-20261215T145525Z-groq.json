@@ -1,0 +1,945 @@
+{
+  "run_at": "2026-12-15T14:55:25+00:00",
+  "provider": "groq",
+  "model": "openai/gpt-oss-120b",
+  "git_commit": "5f91c1a",
+  "vignettes_run": 10,
+  "overall": {
+    "checked": 120,
+    "correct": 115,
+    "pct_correct": 95.8
+  },
+  "results": [
+    {
+      "vignette_id": "C2H-01",
+      "summary": {
+        "correct": 11,
+        "correct_blank": 3,
+        "missed": 0,
+        "wrong": 1,
+        "added_unstated": 0,
+        "invented": 0,
+        "checked": 12,
+        "pct_correct": 91.7
+      },
+      "verdicts": [
+        {
+          "field": "age",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "biomarkers",
+          "status": "wrong",
+          "detail": "gold ('egfr exon 19 deletion', 'no exon 20 insertion', 'no uncommon or compound mutations') vs extracted ('compound mutations negative', 'egfr exon 19 deletion', 'egfr exon 20 insertion negative', 'uncommon mutations negative')"
+        },
+        {
+          "field": "cancer_type",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "comorbidities",
+          "status": "correct_blank",
+          "detail": ""
+        },
+        {
+          "field": "diagnosis",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "disease_status",
+          "status": "correct_blank",
+          "detail": ""
+        },
+        {
+          "field": "location_city",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "location_state",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "performance_status",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "prior_therapies",
+          "status": "correct_blank",
+          "detail": ""
+        },
+        {
+          "field": "sex",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "stage",
+          "status": "correct",
+          "detail": ""
+        }
+      ],
+      "extracted_profile": {
+        "age": 63,
+        "sex": "female",
+        "location_city": "Burney",
+        "location_state": "CA",
+        "diagnosis": "non-squamous non-small cell lung cancer stage IIIB",
+        "cancer_type": "lung",
+        "stage": "IIIB",
+        "disease_status": null,
+        "biomarkers": [
+          "EGFR exon 19 deletion",
+          "EGFR exon 20 insertion negative",
+          "uncommon mutations negative",
+          "compound mutations negative"
+        ],
+        "performance_status": "1",
+        "prior_therapies": null,
+        "comorbidities": null
+      }
+    },
+    {
+      "vignette_id": "C2H-02",
+      "summary": {
+        "correct": 11,
+        "correct_blank": 2,
+        "missed": 1,
+        "wrong": 0,
+        "added_unstated": 0,
+        "invented": 0,
+        "checked": 12,
+        "pct_correct": 91.7
+      },
+      "verdicts": [
+        {
+          "field": "age",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "biomarkers",
+          "status": "correct_blank",
+          "detail": ""
+        },
+        {
+          "field": "cancer_type",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "comorbidities",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "diagnosis",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "disease_status",
+          "status": "missed",
+          "detail": ""
+        },
+        {
+          "field": "location_city",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "location_state",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "performance_status",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "prior_therapies",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "sex",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "stage",
+          "status": "correct_blank",
+          "detail": ""
+        }
+      ],
+      "extracted_profile": {
+        "age": 58,
+        "sex": "male",
+        "location_city": "Sebring",
+        "location_state": "FL",
+        "diagnosis": "rectal adenocarcinoma, biopsy-proven",
+        "cancer_type": "colorectal",
+        "stage": null,
+        "disease_status": null,
+        "biomarkers": null,
+        "performance_status": "1",
+        "prior_therapies": [
+          "FOLFIRI-based therapy"
+        ],
+        "comorbidities": [
+          "hypertension"
+        ]
+      }
+    },
+    {
+      "vignette_id": "C2H-03",
+      "summary": {
+        "correct": 11,
+        "correct_blank": 5,
+        "missed": 0,
+        "wrong": 1,
+        "added_unstated": 0,
+        "invented": 0,
+        "checked": 12,
+        "pct_correct": 91.7
+      },
+      "verdicts": [
+        {
+          "field": "age",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "biomarkers",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "cancer_type",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "comorbidities",
+          "status": "correct_blank",
+          "detail": ""
+        },
+        {
+          "field": "diagnosis",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "disease_status",
+          "status": "correct_blank",
+          "detail": ""
+        },
+        {
+          "field": "location_city",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "location_state",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "performance_status",
+          "status": "correct_blank",
+          "detail": ""
+        },
+        {
+          "field": "prior_therapies",
+          "status": "wrong",
+          "detail": "gold ('folfirinox', 'surgical resection') vs extracted ('folfirinox', 'surgery')"
+        },
+        {
+          "field": "sex",
+          "status": "correct_blank",
+          "detail": ""
+        },
+        {
+          "field": "stage",
+          "status": "correct_blank",
+          "detail": ""
+        }
+      ],
+      "extracted_profile": {
+        "age": 61,
+        "sex": null,
+        "location_city": "Devils Lake",
+        "location_state": "North Dakota",
+        "diagnosis": "pancreatic ductal adenocarcinoma",
+        "cancer_type": "pancreatic",
+        "stage": null,
+        "disease_status": null,
+        "biomarkers": [
+          "KRAS G12V mutation"
+        ],
+        "performance_status": null,
+        "prior_therapies": [
+          "surgery",
+          "FOLFIRINOX"
+        ],
+        "comorbidities": null
+      }
+    },
+    {
+      "vignette_id": "C2H-04",
+      "summary": {
+        "correct": 12,
+        "correct_blank": 2,
+        "missed": 0,
+        "wrong": 0,
+        "added_unstated": 0,
+        "invented": 0,
+        "checked": 12,
+        "pct_correct": 100.0
+      },
+      "verdicts": [
+        {
+          "field": "age",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "biomarkers",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "cancer_type",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "comorbidities",
+          "status": "correct_blank",
+          "detail": ""
+        },
+        {
+          "field": "diagnosis",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "disease_status",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "location_city",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "location_state",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "performance_status",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "prior_therapies",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "sex",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "stage",
+          "status": "correct_blank",
+          "detail": ""
+        }
+      ],
+      "extracted_profile": {
+        "age": 54,
+        "sex": "female",
+        "location_city": "Salina",
+        "location_state": "KS",
+        "diagnosis": "Metastatic breast cancer",
+        "cancer_type": "breast",
+        "stage": null,
+        "disease_status": "metastatic",
+        "biomarkers": [
+          "HER2 IHC 3+ (positive)"
+        ],
+        "performance_status": "1",
+        "prior_therapies": [
+          "trastuzumab-based therapy"
+        ],
+        "comorbidities": null
+      }
+    },
+    {
+      "vignette_id": "C2H-05",
+      "summary": {
+        "correct": 12,
+        "correct_blank": 3,
+        "missed": 0,
+        "wrong": 0,
+        "added_unstated": 0,
+        "invented": 0,
+        "checked": 12,
+        "pct_correct": 100.0
+      },
+      "verdicts": [
+        {
+          "field": "age",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "biomarkers",
+          "status": "correct_blank",
+          "detail": ""
+        },
+        {
+          "field": "cancer_type",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "comorbidities",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "diagnosis",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "disease_status",
+          "status": "correct_blank",
+          "detail": ""
+        },
+        {
+          "field": "location_city",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "location_state",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "performance_status",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "prior_therapies",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "sex",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "stage",
+          "status": "correct_blank",
+          "detail": ""
+        }
+      ],
+      "extracted_profile": {
+        "age": 69,
+        "sex": "male",
+        "location_city": "Cumberland",
+        "location_state": "MD",
+        "diagnosis": "prostate adenocarcinoma, biopsy-proven; castration-resistant on ADT",
+        "cancer_type": "prostate",
+        "stage": null,
+        "disease_status": null,
+        "biomarkers": null,
+        "performance_status": "2",
+        "prior_therapies": [
+          "ADT (leuprolide)"
+        ],
+        "comorbidities": [
+          "hypertension",
+          "osteoarthritis"
+        ]
+      }
+    },
+    {
+      "vignette_id": "C2H-06",
+      "summary": {
+        "correct": 12,
+        "correct_blank": 4,
+        "missed": 0,
+        "wrong": 0,
+        "added_unstated": 0,
+        "invented": 0,
+        "checked": 12,
+        "pct_correct": 100.0
+      },
+      "verdicts": [
+        {
+          "field": "age",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "biomarkers",
+          "status": "correct_blank",
+          "detail": ""
+        },
+        {
+          "field": "cancer_type",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "comorbidities",
+          "status": "correct_blank",
+          "detail": ""
+        },
+        {
+          "field": "diagnosis",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "disease_status",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "location_city",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "location_state",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "performance_status",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "prior_therapies",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "sex",
+          "status": "correct_blank",
+          "detail": ""
+        },
+        {
+          "field": "stage",
+          "status": "correct_blank",
+          "detail": ""
+        }
+      ],
+      "extracted_profile": {
+        "age": 57,
+        "sex": null,
+        "location_city": "Ruidoso",
+        "location_state": "New Mexico",
+        "diagnosis": "melanoma",
+        "cancer_type": "melanoma",
+        "stage": null,
+        "disease_status": "recurrent",
+        "biomarkers": null,
+        "performance_status": "2",
+        "prior_therapies": [
+          "pembrolizumab"
+        ],
+        "comorbidities": null
+      }
+    },
+    {
+      "vignette_id": "C2H-07",
+      "summary": {
+        "correct": 12,
+        "correct_blank": 3,
+        "missed": 0,
+        "wrong": 0,
+        "added_unstated": 0,
+        "invented": 0,
+        "checked": 12,
+        "pct_correct": 100.0
+      },
+      "verdicts": [
+        {
+          "field": "age",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "biomarkers",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "cancer_type",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "comorbidities",
+          "status": "correct_blank",
+          "detail": ""
+        },
+        {
+          "field": "diagnosis",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "disease_status",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "location_city",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "location_state",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "performance_status",
+          "status": "correct_blank",
+          "detail": ""
+        },
+        {
+          "field": "prior_therapies",
+          "status": "correct_blank",
+          "detail": ""
+        },
+        {
+          "field": "sex",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "stage",
+          "status": "correct",
+          "detail": ""
+        }
+      ],
+      "extracted_profile": {
+        "age": 52,
+        "sex": "female",
+        "location_city": "Selma",
+        "location_state": "AL",
+        "diagnosis": "high-grade serous ovarian cancer, FIGO stage IIIC",
+        "cancer_type": "ovarian",
+        "stage": "IIIC",
+        "disease_status": "newly diagnosed",
+        "biomarkers": [
+          "BRCA1 pathogenic variant"
+        ],
+        "performance_status": null,
+        "prior_therapies": null,
+        "comorbidities": null
+      }
+    },
+    {
+      "vignette_id": "C2H-08",
+      "summary": {
+        "correct": 12,
+        "correct_blank": 2,
+        "missed": 0,
+        "wrong": 0,
+        "added_unstated": 0,
+        "invented": 0,
+        "checked": 12,
+        "pct_correct": 100.0
+      },
+      "verdicts": [
+        {
+          "field": "age",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "biomarkers",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "cancer_type",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "comorbidities",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "diagnosis",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "disease_status",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "location_city",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "location_state",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "performance_status",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "prior_therapies",
+          "status": "correct_blank",
+          "detail": ""
+        },
+        {
+          "field": "sex",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "stage",
+          "status": "correct_blank",
+          "detail": ""
+        }
+      ],
+      "extracted_profile": {
+        "age": 67,
+        "sex": "male",
+        "location_city": "Mexico",
+        "location_state": "MO",
+        "diagnosis": "newly diagnosed symptomatic multiple myeloma (bone pain, started treatment)",
+        "cancer_type": "myeloma",
+        "stage": null,
+        "disease_status": "newly diagnosed",
+        "biomarkers": [
+          "normal karyotype",
+          "no del(17p)",
+          "TP53 wild-type"
+        ],
+        "performance_status": "1",
+        "prior_therapies": null,
+        "comorbidities": [
+          "hypertension"
+        ]
+      }
+    },
+    {
+      "vignette_id": "C2H-09",
+      "summary": {
+        "correct": 11,
+        "correct_blank": 5,
+        "missed": 0,
+        "wrong": 0,
+        "added_unstated": 1,
+        "invented": 0,
+        "checked": 12,
+        "pct_correct": 91.7
+      },
+      "verdicts": [
+        {
+          "field": "age",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "biomarkers",
+          "status": "correct_blank",
+          "detail": ""
+        },
+        {
+          "field": "cancer_type",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "comorbidities",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "diagnosis",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "disease_status",
+          "status": "added_unstated",
+          "detail": ""
+        },
+        {
+          "field": "location_city",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "location_state",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "performance_status",
+          "status": "correct_blank",
+          "detail": ""
+        },
+        {
+          "field": "prior_therapies",
+          "status": "correct_blank",
+          "detail": ""
+        },
+        {
+          "field": "sex",
+          "status": "correct_blank",
+          "detail": ""
+        },
+        {
+          "field": "stage",
+          "status": "correct_blank",
+          "detail": ""
+        }
+      ],
+      "extracted_profile": {
+        "age": 70,
+        "sex": null,
+        "location_city": "Abingdon",
+        "location_state": "Virginia",
+        "diagnosis": "hepatocellular carcinoma",
+        "cancer_type": "liver",
+        "stage": null,
+        "disease_status": "newly diagnosed",
+        "biomarkers": null,
+        "performance_status": null,
+        "prior_therapies": null,
+        "comorbidities": [
+          "hepatitis C"
+        ]
+      }
+    },
+    {
+      "vignette_id": "C2H-10",
+      "summary": {
+        "correct": 11,
+        "correct_blank": 1,
+        "missed": 0,
+        "wrong": 1,
+        "added_unstated": 0,
+        "invented": 0,
+        "checked": 12,
+        "pct_correct": 91.7
+      },
+      "verdicts": [
+        {
+          "field": "age",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "biomarkers",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "cancer_type",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "comorbidities",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "diagnosis",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "disease_status",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "location_city",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "location_state",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "performance_status",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "prior_therapies",
+          "status": "wrong",
+          "detail": "gold ('chemoradiation to the neck',) vs extracted ('chemoradiation',)"
+        },
+        {
+          "field": "sex",
+          "status": "correct",
+          "detail": ""
+        },
+        {
+          "field": "stage",
+          "status": "correct_blank",
+          "detail": ""
+        }
+      ],
+      "extracted_profile": {
+        "age": 66,
+        "sex": "male",
+        "location_city": "Murray",
+        "location_state": "KY",
+        "diagnosis": "recurrent squamous cell carcinoma of the oral tongue",
+        "cancer_type": "head and neck",
+        "stage": null,
+        "disease_status": "recurrent",
+        "biomarkers": [
+          "PD-L1 CPS 6"
+        ],
+        "performance_status": "1",
+        "prior_therapies": [
+          "chemoradiation"
+        ],
+        "comorbidities": [
+          "hypertension"
+        ]
+      }
+    }
+  ]
+}

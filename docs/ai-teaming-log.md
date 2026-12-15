@@ -247,3 +247,11 @@ during the work, not reconstructed. The author is responsible for all submitted 
   session against the repo, that session belongs in this log per project policy; if he did not run
   it, his GitHub account's authorized apps/tokens should be reviewed and credentials rotated.
   Owner notified same day; awaiting confirmation.
+
+## 2026-12-15 — Official Round-3 baseline (run 9)
+
+- **Run 9 (official):** `eval_results/intake-eval-20261215T145525Z-groq.json`, recorded against
+  commit 5f91c1a (contains the round-3 contract fix) - **115/120 field checks correct (95.8%)**,
+  zero invented, zero missed. Aggregate identical to pre-commit run 8; per-vignette composition
+  within the documented +/-2 field variance. Citable formulation: **~95-96%, stable across repeat
+  runs** (run 7 was 94.2% before the nodal clarification; runs 8 and 9 both 95.8%).
