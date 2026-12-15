@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""closer2home clinician view (Phase 3c; extended in Phase 5a).
+"""closer2home visit app (Phase 3c; extended in Phases 5a-5b).
+
+Phase 5b adds the patient side of the owner's P4 product direction to the SAME session:
+kept trials (or an honest empty state), on-demand plain-language explanations, and gated
+typed/spoken questions. Same-session is deliberate - keeps live in this browser session's
+state, so a separate patient app could not see them without a persistence layer v1 does
+not have. The guided-tour streamlit_app.py (Phase 5d) will wrap this flow per §8.
 
 Rank + label trials for a patient profile with explicit clinician confirmation driving
 kernel verdicts, and - per the owner's P4 product direction - select up to three matching
@@ -41,8 +47,9 @@ if str(REPO / "src") not in sys.path:
 
 import streamlit as st
 
-from closer2home import embeddings, intake, llm, rank, speech, store
-from closer2home.labeling import label_trial, stated_fields
+from closer2home import embeddings, intake, llm, qa, rank, speech, store
+from closer2home.explain import explain_match
+from closer2home.labeling import label_trial, stated_fields, summarize_findings
 from closer2home.schema import PROFILE_FIELDS
 from closer2home.uploads import extract_upload_text
 
@@ -106,7 +113,8 @@ def main() -> None:
         st.error("No vignettes found in data/vignettes/ — nothing to demonstrate.")
         return
 
-    # ---------------- profile source ----------------
+    # ---------------- view + profile source ----------------
+    view = st.sidebar.radio("View", ["Clinician", "Patient"], key="view_select")
     source = st.sidebar.radio(
         "Profile source", ["Preset vignette", "Custom note"], key="source_select"
     )
@@ -145,19 +153,33 @@ def main() -> None:
             a.get("nct_id"): a for a in data.get("anchor_trials", []) if a.get("nct_id")
         }
         profile_source_label = f"vignette {vid} ({status})"
-    else:
+    elif view == "Clinician":
         profile = _custom_note_intake()
         profile_source_label = "custom note (model extraction - not an adjudicated gold)"
+    else:
+        # patient view never renders the intake UI; it reads what the clinician prepared
+        profile = st.session_state.get("extracted_profile")
+        profile_source_label = "custom note (model extraction - not an adjudicated gold)"
+
+    if profile is None:
+        if view == "Patient":
+            st.info(
+                "No patient profile prepared yet - switch to the Clinician view to type, "
+                "upload, or dictate a note and extract it."
+            )
+        else:
+            st.info(
+                "Add a clinical note (type, upload, or dictate), then extract a profile to begin."
+            )
+        return
+
+    if view == "Patient":
+        _render_patient_view(profile)
+        return
 
     problems = _config_problems()
     for problem in problems:
         st.error(problem)
-
-    if profile is None:
-        st.info(
-            "Add a clinical note (type, upload, or dictate), then extract a profile to begin."
-        )
-        return
 
     # ---------------- profile + explicit confirmation panel ----------------
     st.subheader(f"Patient profile — {profile_source_label}")
@@ -172,7 +194,7 @@ def main() -> None:
         else:
             shown = str(value)
         rows.append({"field": field, "value": shown, "stated": "yes" if field in stated else "no"})
-    st.dataframe(rows, use_container_width=True, hide_index=True)
+    st.dataframe(rows, width="stretch", hide_index=True)
 
     st.markdown(
         "**Clinician confirmation** — v1 verdicts consume confirmations only for the "
@@ -282,6 +304,22 @@ def _custom_note_intake() -> dict | None:
     return st.session_state.get("extracted_profile")
 
 
+def _anchor_candidates(
+    candidates: list[dict], anchors: dict[str, dict], by_id: dict[str, dict]
+) -> list[dict]:
+    """Ensure the vignette's first anchor stays visible in the candidate set.
+
+    Pure function (no streamlit calls) so the empty-anchors case is unit-testable:
+    custom-note mode has no answer-key anchors, and the unguarded original raised
+    StopIteration on `next(iter(sorted({})))` - flaw verified against commit 1656527
+    on 2026-12-15 and locked by tests/test_clinician_app_internals.py.
+    """
+    if anchors and not any(c["nct_id"] in anchors for c in candidates):
+        first_anchor = next(iter(sorted(anchors)))
+        return [*candidates, by_id[first_anchor]]
+    return candidates
+
+
 def _compute_analysis(
     profile: dict, anchors: dict[str, dict], max_candidates: int, top_k: int,
     confirmed: set[str], source_label: str,
@@ -309,12 +347,7 @@ def _compute_analysis(
 
         diagnosis = str(profile.get("cancer_type") or "")
         matched = [r for r in rows if diagnosis and store.matches_diagnosis(r, diagnosis)]
-        candidates = matched[:max_candidates]
-        # `anchors and ...` guard: custom-note mode has no anchors; next(iter(...)) on an
-        # empty mapping would raise StopIteration (found while wiring Phase 5a).
-        if anchors and not any(c["nct_id"] in anchors for c in candidates):
-            first_anchor = next(iter(sorted(anchors)))
-            candidates.append(by_id[first_anchor])
+        candidates = _anchor_candidates(matched[:max_candidates], anchors, by_id)
 
         with st.spinner(f"Embedding profile + {len(candidates)} candidate trials..."):
             ranked = rank.rank_trials(profile, candidates, _embedder())
@@ -379,7 +412,7 @@ def _render_analysis() -> None:
             "similarity": round(rt["similarity"], 4),
             "answer_key_expectation": anchor_info.get("expected_status", "—"),
         })
-    st.dataframe(display, use_container_width=True, hide_index=True)
+    st.dataframe(display, width="stretch", hide_index=True)
 
     # ---------------- selection workflow (owner direction: keep up to three) ----------
     st.subheader(f"Select trials to keep (up to {MAX_KEPT})")
@@ -445,7 +478,7 @@ def _render_analysis() -> None:
             {"verdict": fd["status"], "criterion": fd["criterion_id"][:90], "reason": fd["reason"][:120]}
             for fd in item["findings"]
         ]
-        st.dataframe(verdict_rows, use_container_width=True, hide_index=True)
+        st.dataframe(verdict_rows, width="stretch", hide_index=True)
         counts = {"met": 0, "not_met": 0, "uncertain": 0}
         for fd in item["findings"]:
             counts[fd["status"]] = counts.get(fd["status"], 0) + 1
@@ -466,6 +499,187 @@ def _render_analysis() -> None:
           "corroboration is conservative by design; extraction granularity varies "
           "run-to-run at temperature 0."
     )
+
+
+def _patient_config_problems() -> list[str]:
+    """The patient view needs the chat model and the store - not embeddings."""
+    problems: list[str] = []
+    try:
+        _chat_settings()
+    except Exception as exc:
+        problems.append(f"answers/explanations unavailable - {exc}")
+    if not STORE_PATH.exists():
+        problems.append("trial store missing - run scripts/harvest.py first")
+    return problems
+
+
+def _render_patient_view(profile: dict) -> None:
+    """Patient side of the same session (owner P4 direction): kept trials or an honest
+    empty state, on-demand plain-language explanations, and gated typed/spoken questions.
+
+    The empty state never implies a distance filter that does not exist yet - ranking
+    currently matches on diagnosis only, and the caption says so (town-coordinate source
+    for 'within chosen miles' is an open decision, flagged to the owner 2026-12-15).
+    """
+    st.subheader("Patient view — synthetic demonstration")
+    kept = st.session_state.get("kept_trials", [])
+
+    if not kept:
+        st.markdown(
+            "**No match results to show.** No trials have been kept for this patient in "
+            "this session."
+        )
+        st.caption(
+            "Keeps are made in the Clinician view after ranking. Pending increment: "
+            "distance-based search ('within chosen miles') needs a town-coordinate source; "
+            "ranking currently matches on diagnosis only, and this message says so rather "
+            "than implying a distance filter that does not exist yet."
+        )
+        return
+
+    problems = _patient_config_problems()
+    for problem in problems:
+        st.error(problem)
+    ready = not problems
+
+    stated = stated_fields(profile)
+    confirmed = {f for f in stated if st.session_state.get(f"confirm_{f}")}
+    st.caption(
+        "Verdicts use this session's clinician confirmations: "
+        + (
+            ", ".join(sorted(confirmed))
+            if confirmed
+            else "none (strict mode - numeric verdicts stay uncertain)"
+        )
+    )
+
+    for k in kept:
+        nct_id, title = k["nct_id"], k["title"]
+        st.markdown(f"### {nct_id} · {title[:90]}")
+        if st.button(
+            f"Explain this trial ({nct_id})", key=f"explain_{nct_id}", disabled=not ready
+        ):
+            _explain_kept_trial(k, profile, confirmed)
+
+    # ---------------- gated Q&A (typed or spoken) ----------------
+    st.subheader("Ask a question about your kept trials")
+    qcol1, qcol2 = st.columns([3, 2])
+    with qcol2:
+        try:
+            speech_settings = _speech_settings()
+            qa_audio = st.audio_input("Or dictate your question", key="qa_dictation")
+            if qa_audio is not None and st.button(
+                "Transcribe question", key="qa_transcribe_btn"
+            ):
+                try:
+                    with st.spinner(f"Transcribing with {speech_settings.model}..."):
+                        text = speech.transcribe(
+                            speech_settings, qa_audio.getvalue(),
+                            filename=qa_audio.name or "question.wav",
+                        )
+                    st.session_state["patient_question"] = text
+                    st.success("Question transcribed - review it below, then ask.")
+                except Exception as exc:
+                    st.error(f"Transcription failed: {exc}")
+        except Exception as exc:
+            st.info(
+                f"Voice questions unavailable ({type(exc).__name__}) - type instead."
+            )
+    with qcol1:
+        question = st.text_input("Your question", key="patient_question")
+
+    if st.button(
+        "Ask about kept trials", type="primary",
+        disabled=not (ready and bool((question or "").strip())), key="ask_btn",
+    ):
+        _answer_patient_question(kept, question, profile)
+
+
+def _explain_kept_trial(kept_entry: dict, profile: dict, confirmed: set[str]) -> None:
+    """Label + explain one kept trial on demand (network; disclosed as model output)."""
+    try:
+        conn = sqlite3.connect(STORE_PATH)
+        conn.row_factory = sqlite3.Row
+        row = conn.execute(
+            "SELECT nct_id, title, eligibility_text FROM trials WHERE nct_id=?",
+            (kept_entry["nct_id"],),
+        ).fetchone()
+        if row is None:
+            st.error(
+                f"{kept_entry['nct_id']} not found in the local trial store - "
+                "re-harvest with scripts/harvest.py first."
+            )
+            return
+        row = dict(row)
+
+        settings = _chat_settings()
+
+        def client(prompt: str) -> str:
+            return llm.chat(settings, [{"role": "user", "content": prompt}])
+
+        with st.spinner("Labeling criteria from the trial's eligibility text..."):
+            findings = label_trial(row, profile, client, confirmed_facts=confirmed)
+        summary = summarize_findings(findings)
+        with st.spinner("Writing the plain-language explanation..."):
+            explanation = explain_match(
+                row["title"], findings, rank.profile_text(profile), client
+            )
+
+        st.markdown(explanation.text)
+        r = explanation.readability
+        st.caption(
+            f"Verdicts: met={summary['met']} not_met={summary['not_met']} "
+            f"uncertain={summary['uncertain']} · measured reading grade {r.grade} "
+            f"(target band 6-8, in_band={explanation.in_band}) · model-generated from the "
+            "trial's stored eligibility text - synthetic demonstration only."
+        )
+        with st.expander("Why these verdicts"):
+            verdict_rows = [
+                {"verdict": fd.status, "criterion": fd.criterion_id[:90], "reason": fd.reason[:120]}
+                for fd in findings
+            ]
+            st.dataframe(verdict_rows, width="stretch", hide_index=True)
+    except Exception as exc:
+        st.error(f"Explanation failed: {exc}")
+
+
+def _answer_patient_question(kept: list[dict], question: str, profile: dict) -> None:
+    """Gate-first Q&A through qa.answer_question; refusals are shown honestly."""
+    try:
+        conn = sqlite3.connect(STORE_PATH)
+        conn.row_factory = sqlite3.Row
+        kept_trials = []
+        for k in kept:
+            row = conn.execute(
+                "SELECT nct_id, title, eligibility_text FROM trials WHERE nct_id=?",
+                (k["nct_id"],),
+            ).fetchone()
+            if row is None:
+                st.error(
+                    f"{k['nct_id']} not found in the local trial store - re-harvest first."
+                )
+                return
+            kept_trials.append(
+                qa.KeptTrial(row["nct_id"], row["title"], row["eligibility_text"] or "")
+            )
+        settings = _chat_settings()
+
+        def client(prompt: str) -> str:
+            return llm.chat(settings, [{"role": "user", "content": prompt}])
+
+        with st.spinner("Answering from the kept trials only..."):
+            answer = qa.answer_question(
+                kept_trials, question, rank.profile_text(profile), client
+            )
+        st.markdown(answer)
+        st.caption(
+            "Answered by the model from the kept trials' text and your profile only; "
+            "citations refer to those sources. Not medical advice."
+        )
+    except qa.KeepGateError as exc:
+        st.info(str(exc))  # honest refusal - part of the design, not a failure
+    except Exception as exc:
+        st.error(f"Question failed: {exc}")
 
 
 if __name__ == "__main__":

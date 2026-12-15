@@ -469,3 +469,54 @@ are authorized to proceed.
   distance message; typed/spoken questions through the qa.py gate), theming/styling, guided-tour
   streamlit_app.py per §8 beats, data/demo_seed/ subset + Community Cloud deploy, full evaluation
   run with dates/commits.
+
+## 2026-12-15 — Phase 5a flaw verification (empirical) + regression locks; Phase 5b patient view
+
+### Flaw verification (owner request: "check and verify the two flaws noted")
+
+- **Flaw 1 (StopIteration on empty anchors) - REAL, reproduced.** Git history (commit
+  1656527, lines 192-195) shows the unguarded `next(iter(sorted(anchors)))`; a reproduction
+  script raised StopIteration with empty anchors exactly as predicted. Fix verified: the guard
+  is safe on empty anchors and still appends a missing anchor when one exists. Made permanent:
+  the decision was extracted into pure `_anchor_candidates()` (no streamlit calls) and locked by
+  three unit tests in tests/test_clinician_app_internals.py (module imported via importlib;
+  main() is __main__-guarded so bare-mode import is safe).
+- **Flaw 2 (results vanished on any rerun) - REAL, structural evidence confirmed.** Git history
+  shows `_run_analysis` was called only inside the Run-click branch in the Phase 3c structure.
+  Fix verified behaviorally: AppTest supports session_state writes, so tests now pre-seed a fake
+  persisted analysis, render it, trigger an unrelated widget interaction (number_input change),
+  re-run, and assert the ranking table + five selection checkboxes survive - the old structure
+  would have wiped them. A second behavioral test drives the selection workflow itself: three
+  keeps honored through the UI path, a fourth blocked by the append guard even if a disabled
+  widget is forced, unchecking removes (the only removal path, so widget state and the kept list
+  cannot desynchronize).
+- **Hygiene fix found while verifying:** streamlit 1.68 deprecates `use_container_width`
+  (removal date already passed); replaced all three occurrences with `width="stretch"`.
+
+### Phase 5b: patient view (same session by design)
+
+- **Built into scripts/clinician_app.py** (docstring updated; the guided-tour streamlit_app.py in
+  Phase 5d will wrap this flow per §8): sidebar View radio (Clinician | Patient). Keeps live in
+  this browser session's state, so a separate patient app could not see them without a persistence
+  layer v1 does not have - same-session is the honest design for the demo.
+- **Patient view contents:** kept trials (or an empty state that says "No match results to show"
+  and explicitly refuses to imply a distance filter that does not exist yet - ranking matches on
+  diagnosis only until the town-coordinate decision below); per-trial "Explain this trial" button
+  running label_trial + explain_match live with the session's clinician confirmations, disclosing
+  measured reading grade (band 6-8) and model-generated status; gated Q&A - typed or dictated
+  (st.audio_input -> speech.transcribe) questions answered through qa.answer_question with
+  KeepGateError refusals shown honestly as design behavior, not failures. Patient config probe
+  checks chat + store only (embeddings are irrelevant to this view).
+- **Tests:** +3 render-level AppTest tests (honest empty state incl. the "diagnosis only" caption;
+  kept trials render from session state with explanation button offered; custom-note patient mode
+  guides back to the Clinician view instead of crashing). 174 green. Network paths (explain, ask)
+  stay manual/browser-verified - their library behavior is already locked by the qa/explain/
+  labeling suites. Headless launch re-checked: health HTTP 200, clean log.
+
+### Open decision for the owner (not built unilaterally)
+
+"Within chosen distance" needs a center point and v1 has no town coordinates. Options:
+(a) small committed town table for vignette towns, fail-loud on unknown - recommended for v1
+determinism; (b) runtime geocoding dependency - nondeterministic, network-dependent; (c) per-
+vignette coordinates in the answer keys - cleanest provenance but a schema change that ripples
+through validation tests and re-adjudication. Awaiting owner choice before implementing.
