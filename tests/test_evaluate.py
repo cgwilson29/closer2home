@@ -108,3 +108,24 @@ def test_diagnosis_rule_allows_token_containment():
 def test_sex_alias_makes_f_equal_female():
     v = score_extraction({"sex": "Female"}, {"sex": "f"})
     assert [x.status for x in v] == [CORRECT]
+
+
+def test_list_phrase_rules_strip_descriptors_and_assay_annotations():
+    v = score_extraction({"biomarkers": ["KRAS G12V mutation"]}, {"biomarkers": ["kras g12v"]})
+    assert [x.status for x in v] == [CORRECT]
+    v = score_extraction({"biomarkers": ["TP53 wild-type by NGS"]}, {"biomarkers": ["tp53 wild-type"]})
+    assert [x.status for x in v] == [CORRECT]
+
+
+def test_list_phrase_rules_collapse_negations():
+    v = score_extraction({"biomarkers": ["no del(17p)"]}, {"biomarkers": ["del(17p) negative"]})
+    assert [x.status for x in v] == [CORRECT]
+    v = score_extraction({"biomarkers": ["no exon 20 insertion"]}, {"biomarkers": ["exon 20 insertion not detected"]})
+    assert [x.status for x in v] == [CORRECT]
+
+
+def test_list_item_phrase_is_pure_and_idempotent():
+    from closer2home.evaluate import list_item_phrase
+    assert list_item_phrase(3.5) == 3.5                      # non-strings pass through
+    once = list_item_phrase("No Del(17p) Mutation")
+    assert list_item_phrase(once) == once                    # idempotent

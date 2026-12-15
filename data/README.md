@@ -47,14 +47,16 @@ any label here as clinical truth.
 
 ## Comparison rules (v1, decided 2026-12-14)
 
-Scoring uses explicit rules defined in `src/closer2home/evaluate.py` (R1-R6):
+Scoring uses explicit rules defined in `src/closer2home/evaluate.py` (R1-R7):
 normalization via `schema.normalize`; alias folding covers sex (f/m -> female/male),
 state names <-> two-letter postal codes, and explicit-none list items ("none",
 "none yet", "nil", "n/a"); stage is compared after stripping parentheticals and
 "stage"/"figo stage" prefixes; diagnosis accepts whole-token containment in either
-direction; cancer_type is strict equality against the controlled vocabulary;
-everything else is strict normalized equality. No rule converts units, imputes
-missing data, or resolves conflicts.
+direction; cancer_type is strict equality against the controlled vocabulary; list
+fields get per-item phrase normalization (assay annotations and trailing descriptor
+words stripped, negations collapsed to "<x>: absent"); everything else is strict
+normalized equality. No rule converts units, imputes missing data, or resolves
+conflicts.
 
 The `cancer_type` vocabulary (`schema.CANCER_TYPES`) names the primary site/organ
 system for all major cancer conditions. The clinical hierarchy stays spread across
@@ -90,21 +92,21 @@ Also corrected while applying these: C2H-09's gold comorbidity was over-specifie
 ("cirrhosis due to hepatitis C" - cirrhosis was never stated); now "hepatitis C". Every
 touched vignette discloses the change in its authoring_notes.
 
-### Round 2 findings (post-adjudication eval, awaiting decision)
+### Round 2 - RESOLVED (adjudicated by Cameron Wilson, 2026-12-15: "Implement" x3)
 
-1. **List-field wording variance** - as-stated extraction vs minimal-entity gold still
-   mismatches on strict set equality: "KRAS G12V mutation" vs "KRAS G12V"; "surgery" vs
-   "surgical resection"; negative phrasing ("no X" / "X negative" / "X not detected");
-   assay annotations ("TP53 wild-type by NGS"). Options: a documented phrase-normalization
-   rule, or accept these as standing findings. Evidence: C2H-01/03/08/09.
-2. **disease_status tie-break** - when two listed terms are both plainly described (C2H-06:
-   "came back" = recurrent AND "growing again on treatment" = progressive), the one-term
-   field forces a choice. Options: a documented precedence, or treat multi-term inputs as
-   adjudication findings by design. Evidence: C2H-06.
-3. **Granularity and borderline inference** - C2H-09 "liver disease from hepatitis C": one
-   entity or two? And does narrative context ("found this spring", untreated) count as
-   plainly describing "newly diagnosed"? Current golds: single entity; null status (the
-   model's inference stays flagged added_unstated). Evidence: C2H-09.
+1. **List-field wording variance** -> implemented as comparison rule R6 in evaluate.py:
+   trailing assay annotations and one descriptor word are stripped; negation phrasings
+   collapse to "<x>: absent"; applied symmetrically to gold and extraction, tested.
+   Residual limits stay visible findings (not silently fixed): qualifier words inside
+   the core still differ ("egfr exon 20 insertion" vs "exon 20 insertion"), and an
+   anatomical qualifier in gold may exceed a shorter extraction ("chemoradiation to
+   the neck" vs "chemoradiation").
+2. **disease_status tie-break** -> implemented as adjudicated precedence
+   metastatic > recurrent > progressive > newly diagnosed > stable, stated in the prompt
+   contract; C2H-06's gold records "recurrent" with the tie disclosed in authoring_notes.
+3. **Granularity/borderline inference** -> single minimal entity stands (C2H-09:
+   "hepatitis C"); narrative context does NOT map to status terms - a model inference
+   there stays flagged added_unstated by design. Disclosed in C2H-09 authoring_notes.
 
 ## Adjudication workflow
 

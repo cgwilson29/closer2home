@@ -175,3 +175,29 @@ during the work, not reconstructed. The author is responsible for all submitted 
   behavior kept visible by design: C2H-03's status inferred from clean scans stays flagged
   added_unstated; C2H-01's diagnosis dropped its stage against the contract and stays wrong.
   Nothing new required unilateral action.
+
+## 2026-12-15 — Round 2 adjudications implemented ("Implement" x3); eval re-run
+
+- **Task:** Implement Cameron's three round-2 decisions and re-evaluate against the official
+  baseline (run 5: 110/120, 91.7%).
+- **Implemented:** comparison rule R6 - list-item phrase normalization (trailing assay
+  annotations stripped, one trailing descriptor word stripped, negation phrasings collapsed to
+  "<x>: absent"; symmetric across gold and extraction; tested incl. idempotency); disease_status
+  precedence metastatic > recurrent > progressive > newly diagnosed > stable stated in the prompt
+  contract (C2H-06 tie disclosed in authoring_notes); C2H-09 granularity confirmed - narrative
+  context is not a status term and inference stays flagged. Tests: 82 green (+3).
+- **Run 6 (pre-commit):** 114/120 field checks correct (95.0%), up from 91.7%; six vignettes at
+  100% (C2H-02/04/05/07/08/10); zero invented, zero missed. Artifact:
+  eval_results/intake-eval-20261215T141947Z-groq.json.
+- **Remaining verdicts characterized:** C2H-01 biomarkers - residual core-wording variance (the
+  model split negatives into three differently-qualified entries; documented R6 limit, not
+  silently fixed); C2H-01 diagnosis - recurring contract non-compliance (stage dropped from the
+  diagnosis phrase); C2H-01 disease_status "newly diagnosed" - context inference, correctly
+  flagged added_unstated under decision #3; C2H-03 prior_therapies - model captured one of two
+  stated therapies this run (completeness variance); C2H-06 disease_status "metastatic" vs gold
+  "recurrent" - NEW round-3 candidate: the precedence may induce top-term over-selection when a
+  nodal recurrence is described ("came back in my lymph nodes"); possible contract clarification
+  would be "nodal involvement alone = recurrent unless distant metastasis is stated"; C2H-09
+  added_unstated - by design, decision #3 working.
+- **Provenance note:** run 6 predates this commit; the official artifact is regenerated after
+  committing (run 7).

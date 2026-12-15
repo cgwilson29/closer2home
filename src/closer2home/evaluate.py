@@ -27,7 +27,13 @@ Comparison rules v1 (decided 2026-12-14, adjudicated by Cameron Wilson):
     R5  cancer_type: strict normalized equality; gold values must come from
         schema.CANCER_TYPES (validated in tests); out-of-vocabulary extractions
         stay wrong because the prompt demands the vocabulary
-    R6  everything else: strict normalized equality
+    R6  list fields (biomarkers, prior_therapies, comorbidities): per-item phrase
+        normalization before set comparison - trailing assay annotations ("by NGS",
+        "by PCR", ...) and one trailing descriptor word ("mutation", "variant",
+        "alteration") are stripped; negative phrasings ("no X", "X negative",
+        "X not detected", "absence of X") collapse to "<x>: absent"
+        (adjudicated 2026-12-15)
+    R7  everything else: strict normalized equality
 
 No rule converts units, imputes missing data, or resolves conflicts. Only
 numbers from real runs are ever reported, with run date and commit — this module
@@ -39,7 +45,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .schema import normalize, tokenize
+import re
+
+from .schema import LIST_FIELDS, normalize, tokenize
 
 CORRECT = "correct"
 CORRECT_BLANK = "correct_blank"
@@ -93,12 +101,45 @@ def _diagnosis_equals(g, e) -> bool:
     return tg.issubset(te) or te.issubset(tg)
 
 
+_ASSAY_SUFFIXES = ("by ngs", "by pcr", "by fish", "by ihc", "by immunohistochemistry")
+_DESCRIPTORS = {"mutation", "mutations", "variant", "variants", "alteration", "alterations"}
+
+
+def list_item_phrase(item):
+    """Rule R6: deterministic phrase normalization for one list-field item.
+
+    Order matters: assay annotation, then descriptor word, then negation collapse.
+    Non-strings pass through untouched. Applied symmetrically to gold and extraction.
+    Known residual limits (documented findings, not silently fixed): qualifier words
+    inside the core ("egfr exon 20 insertion" vs "exon 20 insertion") still differ.
+    """
+    if not isinstance(item, str):
+        return item
+    s = item.strip()
+    low = s.lower()
+    for suffix in _ASSAY_SUFFIXES:                       # a) trailing assay annotation
+        if low.endswith(" " + suffix):
+            s = s[: -(len(suffix) + 1)].strip()
+            break
+    parts = s.rsplit(" ", 1)                             # b) one trailing descriptor word
+    if len(parts) == 2 and parts[1].lower() in _DESCRIPTORS:
+        s = parts[0].strip()
+    for pattern in (r"^no\s+(.+)$", r"^(.+)\s+negative$",          # c) negation collapse
+                    r"^(.+)\s+not detected$", r"^absence of\s+(.+)$"):
+        m = re.match(pattern, s, re.IGNORECASE)
+        if m:
+            return f"{m.group(1).strip().lower()}: absent"
+    return s.lower()
+
+
 def _values_match(field: str, g, e) -> bool:
-    """Field-aware comparison (rules R3-R6)."""
+    """Field-aware comparison (rules R3-R7)."""
     if field == "stage":
         g, e = _strip_stage(g), _strip_stage(e)
     if field == "diagnosis" and isinstance(g, str) and isinstance(e, str):
         return _diagnosis_equals(g, e)
+    if field in LIST_FIELDS and isinstance(g, tuple) and isinstance(e, tuple):
+        return {list_item_phrase(i) for i in g} == {list_item_phrase(i) for i in e}
     return g == e
 
 

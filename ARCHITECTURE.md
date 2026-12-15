@@ -228,9 +228,22 @@ with the December 14 planning sessions.
    comparison rules R1–R6 defined in `evaluate.py` + `data/README.md`. No rule converts
    units, imputes missing data, or resolves conflicts.
 
+**Resolved December 15 (round 2):**
+9. List-field phrase normalization implemented as comparison rule R6 (assay annotations and
+   descriptor words stripped; negations collapsed); disease_status precedence adjudicated
+   (metastatic > recurrent > progressive > newly diagnosed > stable) and stated in the prompt
+   contract; C2H-09 granularity confirmed (single minimal entity; narrative context is not a
+   status term). Details and residual limits: `data/README.md`.
+
 **Open:**
 - Explanation/Q&A model choices: intake is settled on Groq; explanation and Q&A may want
   the same or a different model — decide before Phase 4.
+- **Embedding provider for Phase 3 similarity scoring** (searched Dec 15): local
+  sentence-transformers (~2GB dependency) vs free cloud options — Cloudflare Workers AI
+  (bge-large-en-v1.5, ongoing free tier, no card, states no training on inputs), Gemini
+  gemini-embedding-001 (free tier, no card, but free-tier data-use caveat), Jina (one-time
+  10M tokens), Voyage (200M tokens, may train on inputs). Cameron to choose; the embedder
+  will be injectable either way and vectors are regenerable by design.
 - Custom domain for the portfolio site: yes/no, and name.
 - Repo visibility flip date: repo is designed public-safe (reference docs and secrets are
   git-ignored); flip when Phase 1 lands something worth showing.

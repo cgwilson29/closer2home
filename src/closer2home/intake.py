@@ -41,7 +41,7 @@ CONTRACT_RULES = (
     '"stage": copy as stated (e.g., "IIIB"); omit parenthetical annotations.',
     '"diagnosis": copy the diagnostic phrase as stated, including histologic type and stage when given; expand common abbreviations to full clinical terms (NSCLC -> non-small cell lung cancer, SCLC -> small cell lung cancer, HCC -> hepatocellular carcinoma).',
     '"biomarkers": molecular/genomic alterations and companion-diagnostic findings as stated, including explicit negatives (e.g., "TP53 wild-type"); never lab values or blood counts.',
-    '"disease_status": exactly one short term - as stated or plainly described - from: metastatic, recurrent, progressive, stable, newly diagnosed. Map plain language to the closest listed term (e.g., "came back" -> recurrent); null if none applies.',
+    '"disease_status": exactly one short term - as stated or plainly described - from: metastatic, recurrent, progressive, stable, newly diagnosed. Map plain language to the closest listed term (e.g., "came back" -> recurrent); null if none applies. When several terms apply, use precedence: metastatic > recurrent > progressive > newly diagnosed > stable. Narrative context alone is not a status term ("found this spring" without a plain description stays null).',
 )
 
 

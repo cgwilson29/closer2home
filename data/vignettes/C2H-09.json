@@ -83,5 +83,5 @@
     "sparse_record: most criteria must stay uncertain or blank; the app's job here is to name what is missing, not to fill it in"
   ],
   "expected_no_match_behavior": null,
-  "authoring_notes": "Sex deliberately unstated. Virginia anchor pairs geographically with the Abingdon patient. Input corrected 2026-12-14 after the first full eval: the original draft never stated the location its gold profile claims; the harness caught it as 'missed' fields. Gold comorbidity corrected 2026-12-15: 'cirrhosis due to hepatitis C' elaborated beyond the stated text ('liver disease from hepatitis C'); minimal canonical entity applied."
+  "authoring_notes": "Sex deliberately unstated. Virginia anchor pairs geographically with the Abingdon patient. Input corrected 2026-12-14 after the first full eval: the original draft never stated the location its gold profile claims; the harness caught it as 'missed' fields. Gold comorbidity corrected 2026-12-15: 'cirrhosis due to hepatitis C' elaborated beyond the stated text ('liver disease from hepatitis C'); minimal canonical entity applied. Granularity adjudicated 2026-12-15: single minimal entity ('hepatitis C'); narrative context ('found this spring', untreated) does NOT map to 'newly diagnosed' - a model inference there stays flagged added_unstated by design."
 }
