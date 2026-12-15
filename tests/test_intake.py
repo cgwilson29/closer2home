@@ -64,3 +64,11 @@ def test_extract_profile_end_to_end_with_fake_client():
 
     out = extract_profile("67 y/o F with lung cancer.", fake_client)
     assert out == {"age": 67, "sex": "Female"}
+
+
+def test_prompt_carries_tightened_contract():
+    p = build_prompt("67 y/o F with lung cancer.")
+    assert "bare values only" in p.lower()
+    assert '"sex" must be exactly "male" or "female"' in p
+    assert "one of: lung, breast" in p  # controlled vocabulary rendered into the prompt
+    assert "omit parenthetical annotations" in p.lower()

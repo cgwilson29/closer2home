@@ -37,3 +37,17 @@ def test_normalize_rejects_bools_and_dicts():
 def test_schema_shape():
     assert "age" in PROFILE_FIELDS and "biomarkers" in LIST_FIELDS
     assert LIST_FIELDS <= set(PROFILE_FIELDS)
+
+
+def test_sex_aliases_fold():
+    assert normalize("f") == "female"
+    assert normalize("F") == "female"
+    assert normalize("m") == "male"
+    assert normalize(" Male ") == "male"
+
+
+def test_cancer_types_vocabulary_sane():
+    from closer2home.schema import CANCER_TYPES
+    assert len(CANCER_TYPES) == len(set(CANCER_TYPES))
+    for term in CANCER_TYPES:
+        assert term == term.lower().strip()

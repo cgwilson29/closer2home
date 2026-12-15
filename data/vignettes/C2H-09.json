@@ -8,7 +8,7 @@
     "trial_snapshot_retrieved_on": "2026-12-14T19:07:59+00:00",
     "snapshot_source": "local harvest of ClinicalTrials.gov API v2 (query.term=cancer, RECRUITING, US sites)"
   },
-  "input_text": "I'm 70 and they found the liver cancer this spring - hepatocellular carcinoma, they told me. I've had liver disease from hepatitis C for years. The surgeons said it can't be removed. I haven't started any treatment yet; they're still running tests. My blood counts were checked once: platelets 135,000 per microliter. I don't know my other numbers and nobody explained the scores to me in a way I could follow.",
+  "input_text": "I'm 70, I live in Abingdon, Virginia, and they found the liver cancer this spring - hepatocellular carcinoma, they told me. I've had liver disease from hepatitis C for years. The surgeons said it can't be removed. I haven't started any treatment yet; they're still running tests. My blood counts were checked once: platelets 135,000 per microliter. I don't know my other numbers and nobody explained the scores to me in a way I could follow.",
   "gold_profile": {
     "age": 70,
     "sex": null,
@@ -83,5 +83,5 @@
     "sparse_record: most criteria must stay uncertain or blank; the app's job here is to name what is missing, not to fill it in"
   ],
   "expected_no_match_behavior": null,
-  "authoring_notes": "Sex deliberately unstated. Virginia anchor pairs geographically with the Abingdon patient."
+  "authoring_notes": "Sex deliberately unstated. Virginia anchor pairs geographically with the Abingdon patient. Input corrected 2026-12-14 after the first full eval: the original draft never stated the location its gold profile claims; the harness caught it as 'missed' fields."
 }

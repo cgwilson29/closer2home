@@ -106,3 +106,28 @@ during the work, not reconstructed. The author is responsible for all submitted 
   cancer_type vocabulary) before touching any scoring semantics; whether narrow synonym
   normalization (sex f/male etc.) belongs in schema.normalize; what the controlled cancer_type
   list should be. No loosening of scoring without adjudication.
+
+## 2026-12-15 — Adjudicated decisions implemented; first full-set evaluation
+
+- **Tool:** LM Studio Bionic agent session (model: Claude); Groq API via openai/gpt-oss-120b.
+- **Task:** Implement Cameron's four decisions (tighten prompt contract; cancer_type = primary
+  site/organ vocabulary covering all major cancers with the hierarchy spread across fields;
+  sex alias normalization f/m -> female/male; explicit comparison rules R1-R6), then run the
+  full 10-vignette live evaluation.
+- **Implemented:** schema.SEX_ALIASES + CANCER_TYPES + shared tokenize(); intake.CONTRACT_RULES
+  (bare values, canonical sex, vocabulary, stage/diagnosis conventions); evaluate.py rules R3-R6
+  (stage parenthetical/prefix stripping; diagnosis whole-token containment) documented in the
+  module docstring and data/README.md. 76 tests green after the change set.
+- **Run 1 (partial):** 9/10 vignettes scored, 90/108 (83.3%); C2H-10 lost to an HTTP 429 rate
+  limit. The run also caught two authoring bugs of mine: C2H-06 and C2H-09 first-person inputs
+  never stated the locations their gold profiles claimed - the harness marked them "missed"
+  exactly as designed. Inputs corrected (disclosed in each file's authoring_notes); llm.chat
+  gained tested retry-with-backoff for 429s.
+- **Run 2 (complete, pre-commit):** all 10 vignettes scored - **102/120 field checks correct
+  (85.0%)**; zero invented and zero missed across the set; C2H-05 clean at 100%. Remaining
+  verdicts classified into six convention questions, recorded in data/README.md "Pending
+  convention decisions" for clinician adjudication. Notable honest signals: C2H-03's model
+  inferred a disease_status from clean scans and was correctly flagged added_unstated; the
+  ICD-invention trap held on every vignette.
+- **Provenance note:** run artifacts record the git commit at invocation time; run 2 predates
+  this commit, so a final artifact is regenerated after committing to keep provenance exact.

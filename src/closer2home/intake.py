@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 from typing import Protocol
 
-from .schema import LIST_FIELDS, PROFILE_FIELDS
+from .schema import CANCER_TYPES, LIST_FIELDS, PROFILE_FIELDS
 
 
 class ChatClient(Protocol):
@@ -29,6 +29,17 @@ GUARDRAILS = (
     "Record only facts the text states. Leave unstated fields null; never impute.",
     "Never emit an ICD-10 code unless it appears verbatim in the text.",
     "List values exactly as stated; do not merge, split, or infer synonyms.",
+)
+
+# Contract additions decided 2026-12-14 after the first live run: bare values,
+# canonical sex terms, controlled cancer_type vocabulary, and field conventions
+# that make comparison rules (evaluate.py R3/R4) fair instead of arbitrary.
+CONTRACT_RULES = (
+    'Use bare values only - no labels or prefixes. Write 1, not "ECOG 1"; write female, not "sex: F".',
+    '"sex" must be exactly "male" or "female".',
+    f'"cancer_type" must be one of: {", ".join(CANCER_TYPES)}. It names the primary site/organ system only; keep histologic type in "diagnosis", biomarkers/subtype in "biomarkers", stage in "stage".',
+    '"stage": copy as stated (e.g., "IIIB"); omit parenthetical annotations.',
+    '"diagnosis": copy the diagnostic phrase as stated, including histologic type and stage when given.',
 )
 
 
@@ -45,13 +56,13 @@ def build_prompt(notes: str) -> str:
             kind = "string or null"
         field_lines.append(f'  "{f}": {kind}')
     schema_block = "\n".join(field_lines)
-    guardrail_block = "\n".join(f"- {g}" for g in GUARDRAILS)
+    rules_block = "\n".join(f"- {r}" for r in GUARDRAILS + CONTRACT_RULES)
     return (
         "You are a clinical intake extractor. Read the patient note below and return ONLY\n"
         "a JSON object with exactly these keys:\n"
         f"{schema_block}\n\n"
         "Rules:\n"
-        f"{guardrail_block}\n\n"
+        f"{rules_block}\n\n"
         "Patient note:\n"
         '"""\n' + notes.strip() + '\n"""'
     )

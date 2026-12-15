@@ -8,7 +8,7 @@
     "trial_snapshot_retrieved_on": "2026-12-14T19:07:59+00:00",
     "snapshot_source": "local harvest of ClinicalTrials.gov API v2 (query.term=cancer, RECRUITING, US sites)"
   },
-  "input_text": "I'm 57 and this melanoma started on my back years ago. It came back in my lymph nodes and the doctors say it can't be operated out anymore. I finished pembrolizumab last year but the scans showed it growing again while I was on it. My ECOG score at the last visit was 2 - I can stay up all day but I can't work heavy things anymore. They never tested me for GPER and I've never had ipilimumab or any BRAF pill.",
+  "input_text": "I'm 57 and I live out near Ruidoso, New Mexico. This melanoma started on my back years ago. It came back in my lymph nodes and the doctors say it can't be operated out anymore. I finished pembrolizumab last year but the scans showed it growing again while I was on it. My ECOG score at the last visit was 2 - I can stay up all day but I can't work heavy things anymore. They never tested me for GPER and I've never had ipilimumab or any BRAF pill.",
   "gold_profile": {
     "age": 57,
     "sex": null,
@@ -72,5 +72,5 @@
     "failed_numeric_cutoff: ECOG 2 vs required 0-1 must stay not_met even though everything else about the patient fits - this is the kernel's headline demo"
   ],
   "expected_no_match_behavior": null,
-  "authoring_notes": "Sex deliberately unstated. The GPER criterion shows missing genetic evidence staying uncertain rather than assumed."
+  "authoring_notes": "Sex deliberately unstated. The GPER criterion shows missing genetic evidence staying uncertain rather than assumed. Input corrected 2026-12-14 after the first full eval: the original draft never stated the location its gold profile claims; the harness caught it as 'missed' fields."
 }

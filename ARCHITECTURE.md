@@ -217,9 +217,20 @@ with the December 14 planning sessions.
 4. Hosting: Streamlit Community Cloud (public app) + GitHub Pages portfolio site, with
    Cloudflare Pages as the custom-domain upgrade path; AWS not now (§8).
 
+**Resolved December 14 (evening), after the first live Groq run:**
+5. Provider selected: **Groq**, model `openai/gpt-oss-120b` (qualified IDs required — bare
+   names 404). OpenRouter stays wired as a fallback; keys live in git-ignored `.env`.
+6. Prompt contract tightened (`intake.CONTRACT_RULES`): bare values only, canonical sex
+   terms, controlled `cancer_type` vocabulary, stage/diagnosis conventions.
+7. `cancer_type` = primary site/organ system for all major cancers; the clinical hierarchy
+   stays spread across `diagnosis` (histology), `biomarkers` (subtype), `stage` (§5).
+8. Sex alias normalization approved (`schema.SEX_ALIASES`: f/F → female, m/M → male) and
+   comparison rules R1–R6 defined in `evaluate.py` + `data/README.md`. No rule converts
+   units, imputes missing data, or resolves conflicts.
+
 **Open:**
-- Which public model provider(s) and models for intake/labeling/explanation/QA — to be
-  discussed and chosen before Phase 2 (config.py stays provider-agnostic until then).
+- Explanation/Q&A model choices: intake is settled on Groq; explanation and Q&A may want
+  the same or a different model — decide before Phase 4.
 - Custom domain for the portfolio site: yes/no, and name.
 - Repo visibility flip date: repo is designed public-safe (reference docs and secrets are
   git-ignored); flip when Phase 1 lands something worth showing.

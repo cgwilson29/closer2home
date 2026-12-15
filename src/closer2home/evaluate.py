@@ -13,16 +13,31 @@ used:
 Comparison goes through schema.normalize, so case, whitespace, numeric strings,
 and list order/duplicates never produce false verdicts.
 
-Only numbers from real runs are ever reported, with run date and commit — this
-module computes them; it never invents them. Criterion-level agreement and
-ranking recall arrive with Phase 3's ranker; their hooks stay out of v1 on purpose.
+Comparison rules v1 (decided 2026-12-14, adjudicated by Cameron Wilson):
+
+    R1  every comparison goes through schema.normalize (case/whitespace folding,
+        numeric strings fold to floats, lists are order-insensitive and deduped)
+    R2  sex aliases: f/F -> female, m/M -> male (applied inside normalize)
+    R3  stage: parenthetical annotations and "stage"/"figo stage" prefixes are
+        stripped before comparison ("iiib (n2)" == "iiib")
+    R4  diagnosis: equal after normalization OR one is a whole-token substring
+        of the other - verbosity tolerance without a thesaurus
+    R5  cancer_type: strict normalized equality; gold values must come from
+        schema.CANCER_TYPES (validated in tests); out-of-vocabulary extractions
+        stay wrong because the prompt demands the vocabulary
+    R6  everything else: strict normalized equality
+
+No rule converts units, imputes missing data, or resolves conflicts. Only
+numbers from real runs are ever reported, with run date and commit — this module
+computes them; it never invents them. Criterion-level agreement and ranking
+recall arrive with Phase 3's ranker; their hooks stay out of v1 on purpose.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .schema import normalize
+from .schema import normalize, tokenize
 
 CORRECT = "correct"
 CORRECT_BLANK = "correct_blank"
@@ -41,6 +56,48 @@ class FieldVerdict:
     gold: object = None
     extracted: object = None
     detail: str = ""
+
+
+_STAGE_PREFIXES = ("figo stage", "stage")
+
+
+def _strip_stage(value):
+    """Rule R3: drop parenthetical annotations and stage prefixes. Operates on
+    already-normalized strings; non-strings pass through untouched."""
+    if not isinstance(value, str):
+        return value
+    s = value
+    while "(" in s:
+        start = s.index("(")
+        end = s.find(")", start)
+        if end == -1:
+            break
+        s = s[:start] + " " + s[end + 1 :]
+    s = " ".join(s.split()).strip()
+    for prefix in _STAGE_PREFIXES:
+        if s.startswith(prefix + " "):
+            s = s[len(prefix) + 1 :].strip()
+            break
+    return s if s else value
+
+
+def _diagnosis_equals(g, e) -> bool:
+    """Rule R4: equality or whole-token containment in either direction."""
+    if g == e:
+        return True
+    tg, te = tokenize(str(g)), tokenize(str(e))
+    if not tg or not te:
+        return False
+    return tg.issubset(te) or te.issubset(tg)
+
+
+def _values_match(field: str, g, e) -> bool:
+    """Field-aware comparison (rules R3-R6)."""
+    if field == "stage":
+        g, e = _strip_stage(g), _strip_stage(e)
+    if field == "diagnosis" and isinstance(g, str) and isinstance(e, str):
+        return _diagnosis_equals(g, e)
+    return g == e
 
 
 def score_field(
@@ -64,7 +121,7 @@ def score_field(
         return FieldVerdict(field, MISSED, gold_value, extracted_value)
     if g is None:
         return FieldVerdict(field, ADDED_UNSTATED, gold_value, extracted_value)
-    if g == e:
+    if _values_match(field, g, e):
         return FieldVerdict(field, CORRECT, gold_value, extracted_value)
     return FieldVerdict(
         field, WRONG, gold_value, extracted_value, f"gold {g!r} vs extracted {e!r}"

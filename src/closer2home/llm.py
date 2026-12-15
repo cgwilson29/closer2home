@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -132,6 +133,9 @@ def chat(
     temperature: float | None = 0.0,
     timeout: int = 90,
     opener=urllib.request.urlopen,
+    max_retries: int = 3,
+    retry_wait: float = 15.0,
+    sleeper=time.sleep,
 ) -> str:
     """One OpenAI-compatible /chat/completions call; returns the assistant text.
 
@@ -152,18 +156,25 @@ def chat(
         },
         method="POST",
     )
-    try:
-        with opener(request, timeout=timeout) as response:
-            body = response.read().decode("utf-8", errors="replace")
-    except urllib.error.HTTPError as exc:
-        detail = ""
+    body = ""
+    for attempt in range(max_retries + 1):
         try:
-            detail = exc.read().decode("utf-8", errors="replace")[:300]
-        except Exception:
-            pass
-        raise LlmError(f"HTTP {exc.code} from {settings.provider}: {detail}") from None
-    except urllib.error.URLError as exc:
-        raise LlmError(f"network error talking to {settings.provider}: {exc.reason}") from None
+            with opener(request, timeout=timeout) as response:
+                body = response.read().decode("utf-8", errors="replace")
+            break
+        except urllib.error.HTTPError as exc:
+            # Free tiers rate-limit; back off and retry rather than lose a run.
+            if exc.code == 429 and attempt < max_retries:
+                sleeper(retry_wait * (attempt + 1))
+                continue
+            detail = ""
+            try:
+                detail = exc.read().decode("utf-8", errors="replace")[:300]
+            except Exception:
+                pass
+            raise LlmError(f"HTTP {exc.code} from {settings.provider}: {detail}") from None
+        except urllib.error.URLError as exc:
+            raise LlmError(f"network error talking to {settings.provider}: {exc.reason}") from None
 
     try:
         data = json.loads(body)

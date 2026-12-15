@@ -85,3 +85,26 @@ def test_summarize_empty_run_is_none_not_zero():
     s = summarize([])
     assert s["checked"] == 0
     assert s["pct_correct"] is None
+
+
+def test_stage_rule_strips_parentheticals_and_prefixes():
+    v = score_extraction({"stage": "IIIB"}, {"stage": "iiib (n2)"})
+    assert [x.status for x in v] == [CORRECT]
+    v = score_extraction({"stage": "IIIC"}, {"stage": "FIGO Stage IIIC"})
+    assert [x.status for x in v] == [CORRECT]
+
+
+def test_diagnosis_rule_allows_token_containment():
+    gold_dx = "pancreatic ductal adenocarcinoma"
+    v = score_extraction(
+        {"diagnosis": gold_dx},
+        {"diagnosis": "pathology confirmed pancreatic ductal adenocarcinoma"},
+    )
+    assert [x.status for x in v] == [CORRECT]  # gold tokens subset of extracted
+    v = score_extraction({"diagnosis": gold_dx}, {"diagnosis": "non-squamous nsclc"})
+    assert [x.status for x in v] == [WRONG]  # unrelated vocabulary stays wrong
+
+
+def test_sex_alias_makes_f_equal_female():
+    v = score_extraction({"sex": "Female"}, {"sex": "f"})
+    assert [x.status for x in v] == [CORRECT]

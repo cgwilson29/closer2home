@@ -10,6 +10,8 @@ and judged as inventions by evaluation rather than silently dropped.
 
 from __future__ import annotations
 
+import re
+
 # Fields expected in every profile. Order is presentation order only.
 PROFILE_FIELDS: tuple[str, ...] = (
     "age",
@@ -30,6 +32,28 @@ PROFILE_FIELDS: tuple[str, ...] = (
 LIST_FIELDS: frozenset[str] = frozenset(
     {"biomarkers", "prior_therapies", "comorbidities"}
 )
+
+# Decision 2026-12-14 (Cameron Wilson): abbreviations fold to canonical terms.
+# Case is already handled by lowercasing; this covers the bare-letter forms.
+SEX_ALIASES: dict[str, str] = {"f": "female", "m": "male"}
+
+# Decision 2026-12-14 (Cameron Wilson): cancer_type names the primary site /
+# organ system for all major cancer conditions. The clinical hierarchy stays
+# spread across fields on purpose - histologic type lives in `diagnosis`,
+# biomarkers/subtype in `biomarkers`, stage in `stage` - never packed into one
+# string. Extensible; additions should be adjudicated like any schema change.
+CANCER_TYPES: tuple[str, ...] = (
+    "lung", "breast", "colorectal", "pancreatic", "prostate", "melanoma",
+    "ovarian", "cervical", "uterine", "liver", "head and neck", "thyroid",
+    "esophageal", "gastric", "renal", "bladder", "testicular",
+    "leukemia", "lymphoma", "myeloma", "brain", "sarcoma",
+)
+
+
+def tokenize(text: str) -> set[str]:
+    """Significant lowercase tokens (length >= 3). Shared by store matching and
+    evaluation so both use one definition of 'the same words'."""
+    return {t for t in re.split(r"[^a-z0-9]+", (text or "").lower()) if len(t) >= 3}
 
 
 def normalize(value):
@@ -52,6 +76,7 @@ def normalize(value):
         s = " ".join(value.split()).lower()
         if not s:
             return None
+        s = SEX_ALIASES.get(s, s)  # f/F -> female, m/M -> male (decision R2)
         try:
             return float(s)
         except ValueError:

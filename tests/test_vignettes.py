@@ -5,7 +5,7 @@ import json
 import re
 from pathlib import Path
 
-from closer2home.schema import PROFILE_FIELDS
+from closer2home.schema import CANCER_TYPES, PROFILE_FIELDS
 
 VIGNETTE_DIR = Path(__file__).resolve().parents[1] / "data" / "vignettes"
 NCT_RE = re.compile(r"^NCT\d{8}$")
@@ -37,6 +37,7 @@ def test_every_vignette_is_structurally_valid():
         assert data["status"] == "draft_pending_clinician_adjudication"
         assert set(data["gold_profile"]) == set(PROFILE_FIELDS)
         assert len(data["gold_profile"]) == len(PROFILE_FIELDS)
+        assert data["gold_profile"]["cancer_type"] in CANCER_TYPES, f.stem
         assert data["input_text"].strip()
         anchors = data["anchor_trials"]
         assert len(anchors) >= 1

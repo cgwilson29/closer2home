@@ -114,6 +114,35 @@ def test_chat_raises_on_http_status_without_leaking_key():
     assert "gsk_SECRET" not in str(excinfo.value)
 
 
+def test_chat_retries_on_429_then_succeeds():
+    calls = {"n": 0}
+    sleeps = []
+
+    def fake_opener(request, timeout=None):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise urllib.error.HTTPError(
+                request.full_url, 429, "Too Many Requests", {}, io.BytesIO(b'{"error":{"message":"rate limit"}}')
+            )
+        return FakeResponse({"choices": [{"message": {"content": "ok"}}]})
+
+    settings = llm.LlmSettings(provider="groq", base_url="https://x", key="k", model="m")
+    out = llm.chat(settings, [], opener=fake_opener, sleeper=sleeps.append, retry_wait=0.5)
+    assert out == "ok" and calls["n"] == 2 and sleeps == [0.5]
+
+
+def test_chat_gives_up_after_max_retries():
+    def always_429(request, timeout=None):
+        raise urllib.error.HTTPError(
+            request.full_url, 429, "Too Many Requests", {}, io.BytesIO(b'{"error":{"message":"rate limit"}}')
+        )
+
+    settings = llm.LlmSettings(provider="groq", base_url="https://x", key="k", model="m")
+    with pytest.raises(llm.LlmError) as excinfo:
+        llm.chat(settings, [], opener=always_429, sleeper=lambda s: None, max_retries=1)
+    assert "429" in str(excinfo.value)
+
+
 def test_chat_raises_on_unexpected_shape():
     def fake_opener(request, timeout=None):
         return FakeResponse({"unexpected": True})

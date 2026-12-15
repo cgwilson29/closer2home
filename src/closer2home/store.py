@@ -18,9 +18,10 @@ into SQL with indexes.
 from __future__ import annotations
 
 import math
-import re
 import sqlite3
 from datetime import datetime, timezone
+
+from .schema import tokenize
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS trials (
@@ -168,17 +169,13 @@ def nearest_site(
     return best
 
 
-def _tokens(text: str) -> set[str]:
-    return {t for t in re.split(r"[^a-z0-9]+", (text or "").lower()) if len(t) >= 3}
-
-
 def matches_diagnosis(trial: dict, diagnosis: str) -> bool:
     """True when every significant token of the diagnosis appears in the trial's
     title or condition text. Token-based and honest about its limits: abbreviations
     ("NSCLC") and tumor-agnostic trials can be missed by design in v1.
     """
-    haystack = _tokens(f"{trial.get('title', '')} {trial.get('condition', '')}")
-    wanted = _tokens(diagnosis)
+    haystack = tokenize(f"{trial.get('title', '')} {trial.get('condition', '')}")
+    wanted = tokenize(diagnosis)
     return bool(wanted) and wanted.issubset(haystack)
 
 
