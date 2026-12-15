@@ -4,13 +4,13 @@
 Usage:
     uv run python scripts/explain_qa_smoke.py [--vignette C2H-01]
 
-Demonstrates both hard rules live:
-  - explain.py: measured readability with honest flagging (bounded rewrite loop)
-  - qa.py: the keep gate refusing before a keep, then a cited answer after one
+Demonstrates the hard rules live:
+  - explain.py: F-K band 6-8 measurement with honest flagging (downward-only rewrite loop)
+  - qa.py: the keep gate refusing before a keep, then a cited answer after one-to-three keeps
 
-The "keep" in this smoke is SIMULATED for demonstration; in the product it is a
-clinician action. Gold-profile fields are treated as confirmed for labeling so the
-explanation has verdicts to explain (disclosed below). No keys are ever printed.
+The "keep" in this smoke is SIMULATED for demonstration; in the product it is a clinician
+action. Gold-profile fields are treated as confirmed for labeling so the explanation has
+verdicts to explain (disclosed below). No keys are ever printed.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from closer2home import llm, rank
-from closer2home.explain import explain_match
+from closer2home.explain import TARGET_GRADE_MAX, TARGET_GRADE_MIN, explain_match
 from closer2home.labeling import label_trial, stated_fields, summarize_findings
 from closer2home.qa import (
     KeepGateError,
@@ -73,7 +73,8 @@ def main(argv: list[str] | None = None) -> int:
     print("\n--- plain-language explanation ---")
     print(explanation.text)
     print(
-        f"\nreadability: grade {r.grade} (target <= 8) | meets_target={explanation.meets_target}"
+        f"\nreadability: grade {r.grade} (target band {TARGET_GRADE_MIN:g}-{TARGET_GRADE_MAX:g})"
+        f" | in_band={explanation.in_band}"
         f" | rewrites_used={explanation.rewrites_used} | words={r.words} sentences={r.sentences}"
     )
 
@@ -81,17 +82,16 @@ def main(argv: list[str] | None = None) -> int:
     print("\n--- keep-gated Q&A ---")
     kept = KeptTrial(anchor_id, row["title"], row["eligibility_text"])
     try:
-        answer_question([], "What does this trial involve?", kept, rank.profile_text(profile), chat_client)
+        answer_question([], "What does this trial involve?", rank.profile_text(profile), chat_client)
         print("UNEXPECTED: question answered before a keep!")
         return 1
     except KeepGateError as exc:
         print(f"before keep -> REFUSED as designed: {exc}")
 
-    # --- simulated clinician keep, then one cited question ---
+    # --- simulated clinician keep (one of the allowed one-to-three), then one cited question ---
     answer = answer_question(
-        [anchor_id],
+        [kept],
         "What does this trial involve, and what should I ask my doctor?",
-        kept,
         rank.profile_text(profile),
         chat_client,
     )

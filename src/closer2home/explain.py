@@ -1,15 +1,17 @@
-"""Plain-language explanation of match results (Phase 4).
+"""Plain-language explanation of match results (Phase 4, owner-reviewed December 15).
 
-Hard rule from ARCHITECTURE.md section 4: readability check (target grade <= 8) with a
-rewrite loop. The check is deterministic - Flesch-Kincaid grade level computed in pure
-Python from the text itself. The rewrite loop re-prompts a bounded number of times when
-the draft measures above target; if the target still cannot be met, the result is flagged
-honestly (`meets_target=False`) and never silently presented as "plain language".
+Hard rule from ARCHITECTURE.md section 4 as revised by the owner's P4 review: patient-facing
+simplification targets the Flesch-Kincaid **grade 6-8 band**. The check is deterministic -
+FK grade level computed in pure Python from the text itself.
 
-Two honesty constraints encoded here:
+Rewrite-loop semantics (deliberate design, flagged for owner visibility):
+  - correction fires only when the draft measures ABOVE the band; simplification is the
+    approved direction
+  - a below-band result is reported honestly (`in_band=False`) and never "fixed" by forcing
+    complexity upward - that would be gaming the metric, not patient education
   - empty output fails loud (an empty string must not pass as readable)
-  - simplification may not remove uncertainty: rewrite prompts explicitly forbid
-    dropping caveats to hit the grade target
+  - simplification may not remove uncertainty: rewrite prompts explicitly forbid dropping
+    caveats to hit the band
 
 The chat client is injectable (the intake/labeling pattern): every rule is testable with
 fakes and zero network. Readability uses classic heuristics (vowel-group syllables,
@@ -24,7 +26,8 @@ from typing import Protocol
 
 from .kernel import Finding
 
-TARGET_GRADE = 8.0
+TARGET_GRADE_MIN = 6.0
+TARGET_GRADE_MAX = 8.0
 MAX_REWRITES = 2
 _MAX_FINDING_LINES = 20
 
@@ -72,7 +75,7 @@ class Explanation:
     text: str
     readability: Readability
     rewrites_used: int
-    meets_target: bool
+    in_band: bool         # TARGET_GRADE_MIN <= grade <= TARGET_GRADE_MAX
 
 
 def _render_findings(findings: list[Finding]) -> str:
@@ -85,7 +88,12 @@ def _render_findings(findings: list[Finding]) -> str:
 
 
 def build_explanation_prompt(
-    trial_title: str, findings: list[Finding], profile_text: str, *, target_grade: float = TARGET_GRADE
+    trial_title: str,
+    findings: list[Finding],
+    profile_text: str,
+    *,
+    target_grade_min: float = TARGET_GRADE_MIN,
+    target_grade_max: float = TARGET_GRADE_MAX,
 ) -> str:
     """The explanation contract. Verdict counts and notable findings are rendered in;
     the model may not add facts that are not listed."""
@@ -94,7 +102,7 @@ def build_explanation_prompt(
     summary = summarize_findings(findings)
     return (
         "You are a patient educator for a clinical trial matching tool. Explain the match\n"
-        f"result below in plain language (target reading grade <= {target_grade:g}).\n\n"
+        f"result below in plain language (target reading grade {target_grade_min:g}-{target_grade_max:g}).\n\n"
         "Rules:\n"
         "- Short sentences, common words. Define any medical term you must use, briefly.\n"
         "- Be honest about uncertainty: say what is unknown and why, plainly.\n"
@@ -118,22 +126,29 @@ def explain_match(
     profile_text: str,
     client: ExplainClient,
     *,
-    target_grade: float = TARGET_GRADE,
+    target_grade_min: float = TARGET_GRADE_MIN,
+    target_grade_max: float = TARGET_GRADE_MAX,
     max_rewrites: int = MAX_REWRITES,
 ) -> Explanation:
-    """Generate, measure, and (bounded) rewrite until the grade target is met or the
-    attempt budget runs out. The outcome always carries its measured readability."""
-    prompt = build_explanation_prompt(trial_title, findings, profile_text, target_grade=target_grade)
+    """Generate, measure, and (bounded) rewrite while the draft measures ABOVE the band.
+
+    Below-band outcomes are returned honestly flagged; complexity is never forced upward.
+    The outcome always carries its measured readability.
+    """
+    prompt = build_explanation_prompt(
+        trial_title, findings, profile_text,
+        target_grade_min=target_grade_min, target_grade_max=target_grade_max,
+    )
     text = client(prompt).strip()
     if not text:
         raise ValueError("explanation model returned empty text")
     measure = readability(text)
     used = 0
-    while measure.grade > target_grade and used < max_rewrites:
+    while measure.grade > target_grade_max and used < max_rewrites:
         prompt += (
             f"\n\nCORRECTION REQUIRED: your draft measured grade {measure.grade} "
-            f"(target <= {target_grade:g}). Rewrite in simpler words - shorter sentences, "
-            "common words. Simplification must NOT remove uncertainty or caveats."
+            f"(target band {target_grade_min:g}-{target_grade_max:g}). Rewrite in simpler words - "
+            "shorter sentences, common words. Simplification must NOT remove uncertainty or caveats."
         )
         text = client(prompt).strip()
         if not text:
@@ -144,5 +159,5 @@ def explain_match(
         text=text,
         readability=measure,
         rewrites_used=used,
-        meets_target=measure.grade <= target_grade,
+        in_band=target_grade_min <= measure.grade <= target_grade_max,
     )

@@ -12,8 +12,10 @@ the quality bar, not as deadlines or course constraints. No collaborators, no im
 A prescreening assistant for community and rural oncology practice: given one synthetic
 patient profile and a frozen snapshot of recruiting U.S. cancer trials, closer2home ranks
 trials, labels every eligibility criterion met / not met / uncertain with visible evidence,
-explains results in plain language, and answers patient questions only after a clinician
-keeps exactly one trial. It is a prescreening aid — never an eligibility determination.
+explains results in plain language (target Flesch-Kincaid grade 6-8 band), and answers
+patient questions once a clinician has kept between one and three matching trials (owner
+product direction, P4 review 2026-12-15). It is a prescreening aid — never an eligibility
+determination.
 
 Blank-slate solo rebuild. Nothing is copied from the group project; its failures are treated
 as requirements here (single branch with CI from day one, fail-loud model config, evaluation
@@ -68,8 +70,8 @@ rank.py: prefilter (status/type/radius) → statement-embedding similarity
 intake.py: notes or form → structured profile (unstated fields stay blank)
         │
         ▼
-Streamlit app ── explain.py (plain language, grade ≤ 8 check)
-             └── qa.py (only after exactly one kept trial; citations required)
+Streamlit app ── explain.py (plain language, F-K band 6-8 check)
+             └── qa.py (after a clinician keeps 1-3 trials; citations required)
 ```
 
 | Module | Responsibility | Hard rule | Tests first? |
@@ -80,8 +82,8 @@ Streamlit app ── explain.py (plain language, grade ≤ 8 check)
 | intake.py | Free text/form → profile via LLM prompting | Unstated fields stay blank; no imputation | yes |
 | kernel.py | Deterministic numeric + evidence rules (§6) | Pure Python; never calls a model | yes — before any LLM code exists |
 | rank.py | Prefilter, similarity, labeling pipeline | Similarity can never flip a failed cutoff to met | yes |
-| explain.py | Plain-language rewrite of match results | Readability check (target grade ≤ 8) with rewrite loop | yes |
-| qa.py | Answers about the kept trial only | Refuses before a keep; cites sources; blocks "you qualify" claims | yes |
+| explain.py | Plain-language rewrite of match results | Flesch-Kincaid band 6-8; downward-only bounded rewrite loop; below-band flagged honestly, never forced upward | yes |
+| qa.py | Answers about the clinician-kept trials (1-3) only | Refuses outside one-to-three keeps; cites sources ([trial:<nct>] / [profile:<field>]); blocks "you qualify" claims | yes |
 
 **Stack:** Python 3.12+ (Community Cloud deploys on its offered version and cannot change it
 later — target 3.12 compatibility) · uv (lockfile committed) · Streamlit · SQLite · pytest +
@@ -200,6 +202,19 @@ closer2home/
 
 No external deadlines; each phase still ends in something runnable, tested, and documented.
 
+**Owner product direction (Cameron Wilson, P4 review, 2026-12-15):**
+- Patient-facing simplification targets the Flesch-Kincaid **grade 6-8 band** (implemented).
+- Clinician selects **up to three** matching or closely-matching trials; the patient side shows
+  the selected one-to-three trials, or an honest "no match results within the selected distance"
+  message. The library gate is updated now (qa.py accepts one-to-three keeps); the selection
+  workflow and patient view land in Phase 5's demo tutorial unless pulled earlier by owner request.
+- Clinician intake accepts **clinical note upload for text scraping** (the intake.py path exists;
+  file-parsing UI is Phase 5) and **voice input** Dragonfly-style - Groq whisper-large-v3 /
+  -turbo are available on the project key (probed 2026-12-15), the recommended voice path pending
+  owner sign-off.
+- Patient side offers **typed or spoken questions** answered about the selected trials (qa.py is
+  ready; speech-to-text rides the same whisper decision).
+
 ## 11. AI Teaming Log protocol
 
 Every agent-assisted session gets one entry in `docs/ai-teaming-log.md`: date, tool/model,
@@ -246,8 +261,16 @@ with the December 14 planning sessions.
 12. Explanation/Q&A model (December 15): v1 wires both to the same Groq client as intake
     (gpt-oss-120b) - one provider, one key, free tier covers demo scale; clients are
     injectable and config-swappable, so a different model stays a one-line change.
+13. P4 owner review (December 15): patient-facing readability targets the Flesch-Kincaid
+    grade 6-8 band with downward-only bounded correction (below-band results are flagged,
+    never forced upward); the keep gate relaxed from exactly-one to clinician-selected
+    one-to-three trials. Both implemented in explain.py/qa.py and tested.
 
 **Open:**
+- Voice input provider confirmation: Groq `whisper-large-v3` / `-turbo` available on the project
+  key (probed 2026-12-15) - recommended for clinician voice intake and patient spoken questions;
+  owner sign-off pending before implementation.
+- Note-upload file formats for v1: plain text only, or add PDF/DOCX parsing dependencies?
 - Custom domain for the portfolio site: yes/no, and name.
 - Repo visibility flip date: repo is designed public-safe (reference docs and secrets are
   git-ignored); flip when Phase 1 lands something worth showing.

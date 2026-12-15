@@ -393,3 +393,26 @@ are authorized to proceed.
 - **Tests:** +19 (readability math, rewrite-loop honesty paths, gate ordering - refusal
   precedes any client call, guard retries). 145 green. UI wiring for these modules belongs to
   Phase 5's demo tutorial per §10 - deliberately not bolted onto the clinician view now.
+
+## 2026-12-15 — P4 owner review implemented: F-K band 6-8, keep gate 1-3, product direction recorded
+
+- **Task:** Cameron Wilson's Phase 4 review - patient-facing simplification should target the
+  Flesch-Kincaid grade 6-8 band; clinician selects up to three matching trials; patient side shows
+  the selected (1-3) trials or an honest "no match results within selected distance"; clinician
+  intake accepts note upload (text scraping) and Dragonfly-style voice input; patient types or
+  speaks questions about the selected trials.
+- **Implemented:** explain.py targets the band (TARGET_GRADE_MIN=6, MAX=8); the rewrite loop fires
+  only above the band - below-band results are flagged honestly (`in_band=False`) and complexity is
+  never forced upward (metric-gaming prevention; design decision noted for owner visibility).
+  qa.py gate relaxed from exactly-one to one-to-three keeps (MAX_KEPT_TRIALS=3); citations extended
+  to [trial:<nct_id>]; prompts list every kept trial. ARCHITECTURE.md updated with attribution:
+  intro, diagram, §4 table rows, an owner product direction block under §10, resolved item 13 and
+  two new open items (voice provider sign-off; note-upload formats).
+- **Voice path finding:** probed the project's Groq key - whisper-large-v3 and whisper-large-v3-turbo
+  are available on it. Recommended as the voice-input path (same provider/key; the fail-loud client
+  pattern already exists); recorded as an open item pending owner sign-off before implementation.
+- **Live smoke re-run (C2H-01):** explanation measured grade 6.41 - in band on the first draft
+  (in_band=True, rewrites_used=0); a pre-keep question was refused with the new gate message; the
+  post-keep answer passed both guards (citations present, zero eligibility claims).
+- **Tests:** suites rewritten for band + multi-trial semantics, including self-validating fixtures
+  (test_fixtures_land_where_the_tests_claim) and a below-band no-upward-correction test. 146 green.

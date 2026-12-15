@@ -1,4 +1,5 @@
-"""Plain-language explanation (Phase 4) - readability math and the honest rewrite loop."""
+"""Plain-language explanation (Phase 4, P4-review band semantics) - readability math,
+the downward-only rewrite loop, and honest below-band flagging."""
 
 import pytest
 
@@ -10,8 +11,12 @@ from closer2home.explain import (
 )
 from closer2home.kernel import Finding
 
-SIMPLE = "The cat sat on the mat. The dog ran fast."
-MEDICAL = (
+SIMPLE = "The cat sat on the mat. The dog ran fast."          # measured grade ~ -1.8
+IN_BAND = (                                                     # measured grade ~ 7.8
+    "Doctors will review your health information to decide whether this trial could be a "
+    "good fit for you."
+)
+MEDICAL = (                                                     # measured grade > 8
     "The patient demonstrates histologically confirmed non-small cell lung carcinoma "
     "with epidermal growth factor receptor exon nineteen deletion."
 )
@@ -31,15 +36,11 @@ def test_syllable_counting_heuristic():
     assert count_syllables("little") == 2      # -le ending kept
 
 
-def test_readability_simple_text_is_low_grade():
-    r = readability(SIMPLE)
-    assert r.grade <= 8 and r.words > 0
-
-
-def test_readability_medical_jargon_exceeds_target():
-    r = readability(MEDICAL)
-    assert r.grade > 8          # jargon must measure above the plain-language target
-    assert r.grade < 30         # heuristic sanity bound
+def test_fixtures_land_where_the_tests_claim():
+    # self-validating fixtures: if the heuristic drifts, these fail loudly first
+    assert readability(SIMPLE).grade < 6.0
+    assert 6.0 <= readability(IN_BAND).grade <= 8.0
+    assert readability(MEDICAL).grade > 8.0
 
 
 def test_readability_empty_text_is_zero_not_passing():
@@ -56,34 +57,43 @@ class FakeClient:
 
     def __call__(self, prompt):
         self.prompts.append(prompt)
-        return self.responses.pop(0) if self.responses else self.responses_default()
+        if not self.responses:
+            raise AssertionError("fake client ran out of scripted responses")
+        return self.responses.pop(0)
 
-    def responses_default(self):
-        raise AssertionError("fake client ran out of scripted responses")
 
-
-def test_explain_match_passes_clean_first_draft():
-    client = FakeClient([SIMPLE])
+def test_explain_match_passes_clean_in_band_first_draft():
+    client = FakeClient([IN_BAND])
     result = explain_match("A Trial", [finding("met")], "age: 63", client)
     assert isinstance(result, Explanation)
-    assert result.meets_target and result.rewrites_used == 0
+    assert result.in_band and result.rewrites_used == 0
     assert len(client.prompts) == 1
 
 
-def test_explain_match_rewrites_until_target_met():
-    client = FakeClient([MEDICAL, SIMPLE])
+def test_explain_match_rewrites_downward_until_in_band():
+    client = FakeClient([MEDICAL, IN_BAND])
     result = explain_match("A Trial", [finding("met")], "age: 63", client)
-    assert result.meets_target and result.rewrites_used == 1
+    assert result.in_band and result.rewrites_used == 1
     assert len(client.prompts) == 2
     assert "CORRECTION REQUIRED" in client.prompts[1]
 
 
-def test_explain_match_flags_honestly_when_target_unreachable():
+def test_explain_match_flags_honestly_when_band_unreachable_above():
     client = FakeClient([MEDICAL, MEDICAL, MEDICAL])
     result = explain_match("A Trial", [finding("met")], "age: 63", client)
-    assert not result.meets_target                 # flagged, never silently passed
-    assert result.rewrites_used == 2               # bounded budget respected
-    assert result.readability.grade > 8
+    assert not result.in_band                    # flagged, never silently passed
+    assert result.rewrites_used == 2             # bounded budget respected
+    assert result.readability.grade > 8.0
+
+
+def test_below_band_is_flagged_not_forced_upward():
+    # P4 review design decision: simplification is the approved direction; complexity is
+    # never forced upward to hit the band - that would be gaming the metric.
+    client = FakeClient([SIMPLE])
+    result = explain_match("A Trial", [finding("met")], "age: 63", client)
+    assert not result.in_band
+    assert result.rewrites_used == 0             # exactly one call, no upward correction
+    assert len(client.prompts) == 1
 
 
 def test_explain_match_empty_output_fails_loud():
@@ -92,8 +102,8 @@ def test_explain_match_empty_output_fails_loud():
         explain_match("A Trial", [finding("met")], "age: 63", client)
 
 
-def test_prompt_carries_verdicts_and_honesty_rules():
-    client = FakeClient([SIMPLE])
+def test_prompt_carries_verdicts_band_and_honesty_rules():
+    client = FakeClient([IN_BAND])
     explain_match(
         "Zipalertinib Trial",
         [finding("not_met", "ECOG 0 or 1", "value 2 fails <= 1"), finding("uncertain")],
@@ -104,4 +114,5 @@ def test_prompt_carries_verdicts_and_honesty_rules():
     assert "Zipalertinib Trial" in prompt
     assert "not_met=1" in prompt and "uncertain=1" in prompt
     assert "ECOG 0 or 1" in prompt
+    assert "target reading grade 6-8" in prompt
     assert "Never claim the patient qualifies" in prompt
