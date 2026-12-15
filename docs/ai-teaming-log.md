@@ -255,3 +255,24 @@ during the work, not reconstructed. The author is responsible for all submitted 
   zero invented, zero missed. Aggregate identical to pre-commit run 8; per-vignette composition
   within the documented +/-2 field variance. Citable formulation: **~95-96%, stable across repeat
   runs** (run 7 was 94.2% before the nodal clarification; runs 8 and 9 both 95.8%).
+
+## 2026-12-15 — Phase 3a: ranking pipeline + Gemini embeddings client (fake-tested)
+
+- **Task:** Start Phase 3 per Cameron's decision ("Lets use the Gemini option"): build the ranking
+  pipeline and embedding client with test-first discipline; no live calls yet.
+- **Built:** `src/closer2home/embeddings.py` - OpenAI-compatible Gemini embeddings client
+  (gemini-embedding-001 pinned, overridable via CLOSER2HOME_EMBED_MODEL; GEMINI_API_KEY from env/.env,
+  fails loud with setup guidance when missing; 429 retry with backoff; response order restored by
+  index; errors never contain the key - tested). `src/closer2home/rank.py` - deterministic prefilter
+  (reuses the store's token rule and haversine) -> one batched embedding call -> cosine similarity ->
+  stable-sorted RankedTrial list. The embedder is a required argument: no lexical fallback path
+  exists, because a silent downgrade is exactly the "live run that was not live" failure this project
+  documents. Kernel numeric checks and criterion labeling are deliberately out of scope for 3a - they
+  need structured criteria (Phase 3b).
+- **Gemini free-tier limitations accepted (owner informed):** free-tier prompts may be used to improve
+  Google products; per-project quotas visible only in AI Studio; model IDs can be deprecated (pinned +
+  overridable); vectors are provider-specific but regenerable by design. Setup: free key at
+  aistudio.google.com, no card needed; GEMINI_API_KEY placeholder appended to .env (owner's file -
+  contents never read or printed).
+- **Verified:** 98 tests green (+16: nine rank-pipeline, seven embeddings-client), all with fake
+  embedders/openers - zero network in the suite. Live embedding smoke test pending the owner's key.

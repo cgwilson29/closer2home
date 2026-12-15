@@ -236,16 +236,17 @@ with the December 14 planning sessions.
    status term). Details and residual limits: `data/README.md`.
 10. disease_status nodal clarification adjudicated and implemented (round 3, December 15): nodal
     involvement alone = recurrent; "metastatic" reserved for stated distant spread.
+11. Embedding provider selected December 15: **Google Gemini `gemini-embedding-001`** (free tier,
+    no card) over local sentence-transformers (~2GB dependency) and other free cloud options.
+    Accepted limitations, documented in docs/ai-teaming-log.md: free-tier data-use policy; opaque
+    per-project quotas (visible only in AI Studio); model-deprecation risk (pinned default plus
+    CLOSER2HOME_EMBED_MODEL override); vectors are provider-specific but regenerable by design.
+    Phase 3a ships the client and ranker with fake-embedder tests; live smoke runs when the owner
+    adds GEMINI_API_KEY to .env.
 
 **Open:**
 - Explanation/Q&A model choices: intake is settled on Groq; explanation and Q&A may want
   the same or a different model — decide before Phase 4.
-- **Embedding provider for Phase 3 similarity scoring** (searched Dec 15): local
-  sentence-transformers (~2GB dependency) vs free cloud options — Cloudflare Workers AI
-  (bge-large-en-v1.5, ongoing free tier, no card, states no training on inputs), Gemini
-  gemini-embedding-001 (free tier, no card, but free-tier data-use caveat), Jina (one-time
-  10M tokens), Voyage (200M tokens, may train on inputs). Cameron to choose; the embedder
-  will be injectable either way and vectors are regenerable by design.
 - Custom domain for the portfolio site: yes/no, and name.
 - Repo visibility flip date: repo is designed public-safe (reference docs and secrets are
   git-ignored); flip when Phase 1 lands something worth showing.
