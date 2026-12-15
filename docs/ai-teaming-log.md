@@ -520,3 +520,39 @@ are authorized to proceed.
 determinism; (b) runtime geocoding dependency - nondeterministic, network-dependent; (c) per-
 vignette coordinates in the answer keys - cleanest provenance but a schema change that ripples
 through validation tests and re-adjudication. Awaiting owner choice before implementing.
+
+## 2026-12-15 — Distance search shipped per owner spec (profile town center, slider to 2000 mi)
+
+- **Owner decision:** distance based on a central point from the profile's City+State; selectable
+  distance via slider up to a maximum of 2000 miles; straight-line measurement from patient
+  city+state to trial sites with the nearest site selected per trial. Implemented as specified.
+- **Coordinate provenance:** the Census street-address endpoint rejected bare city names (all ten
+  NO MATCH - documented attempt), so coordinates were retrieved from OpenStreetMap Nominatim place
+  lookups (one request per town, rate-limited per their policy) and committed as a static table in
+  `src/closer2home/geo.py`. Every display name was verified against its county/state at build time
+  (e.g., Mexico MO resolved to Audrain County - not another state's Mexico). No runtime geocoding
+  dependency; demos stay deterministic. A consistency test fails loudly if a future vignette town
+  is missing from the table.
+- **Data-driven slider default:** probed all ten adjudicated anchors' nearest-site distances from
+  their town centers: 70 mi (Sebring FL) to 508 mi (Burney CA -> NCT07229339). Default set to 550 -
+  the smallest round value covering every anchor out of the box; rationale in a code comment.
+- **Critical wiring catch (pre-flight, not live):** the app's trial rows never carried site data,
+  so enabling radius filtering would have silently excluded EVERY trial (no coordinates to measure).
+  Fixed by attaching coordinate-bearing sites from the store before filtering - exactly the silent
+  degradation class this project exists to prevent, caught in review before it shipped.
+- **Anchor semantics:** `_anchor_candidates` evolved into radius-aware `_anchor_visibility` (pure,
+  unit-locked): an anchor within radius but past the candidate cap is appended so expectation-vs-live
+  stays visible; an anchor beyond the selected radius is REPORTED via st.info with its distance,
+  never smuggled past the filter. The flaw-1 StopIteration lock carries over - iterating a mapping
+  cannot raise it by construction.
+- **Unknown towns fail loud:** unresolvable profile location appends a visible problem (run disabled)
+  naming geo.py as the fix path; no silent diagnosis-only fallback.
+- **UI honesty updates:** ranking table gained a nearest-site-miles column; disclosure footer states
+  the search parameters and that coordinate-less trials are excluded when a radius is set; the
+  patient-view empty-state caption's "pending increment" wording was removed (it would have been
+  false) and now describes the shipped behavior plus the last run's search context.
+- **Tests:** 182 green (+5 geo incl. the vignette-table consistency lock, internals suite rewritten
+  for _anchor_visibility with 5 locks, +1 slider spec test; fixture/caption updates). Headless
+  launch re-checked: health HTTP 200, clean log. Live click-through of radius filtering remains
+  browser work (network path); distance semantics themselves are library-tested since Phase 3a and
+  the anchor probe ran against real store data offline.

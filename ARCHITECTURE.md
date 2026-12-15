@@ -85,6 +85,7 @@ Streamlit app ── explain.py (plain language, F-K band 6-8 check)
 | explain.py | Plain-language rewrite of match results | Flesch-Kincaid band 6-8; downward-only bounded rewrite loop; below-band flagged honestly, never forced upward | yes |
 | qa.py | Answers about the clinician-kept trials (1-3) only | Refuses outside one-to-three keeps; cites sources ([trial:<nct>] / [profile:<field>]); blocks "you qualify" claims | yes |
 | speech.py | Voice-to-text for dictation and patient questions (Groq whisper, owner-approved) | Fail loud on empty transcript; key never in errors; injectable opener | yes |
+| geo.py | Town-center coordinates for distance search (owner spec Dec 15) | Committed static table with provenance; unknown towns fail loud in-app; no runtime geocoding dependency | yes |
 
 **Stack:** Python 3.12+ (Community Cloud deploys on its offered version and cannot change it
 later — target 3.12 compatibility) · uv (lockfile committed) · Streamlit · SQLite · pytest +
@@ -273,6 +274,16 @@ with the December 14 planning sessions.
 15. Note-upload formats (December 15, owner decision): plain text + PDF + DOC/docx. Legacy .doc is
     flagged for Phase 5 assessment - the binary format needs a converter or dedicated dependency;
     v1 targets .txt/.pdf/.docx with .doc explicitly pending that assessment.
+16. Distance search (December 15, owner spec): center = profile city+state resolved through a
+    committed town-coordinate table (`src/closer2home/geo.py`; values retrieved from OpenStreetMap
+    Nominatim on 2026-12-15, every display name verified against its county/state at build time);
+    selectable radius slider up to MAX_RADIUS_MILES=2000 (default 550 - covers all ten adjudicated
+    vignette anchors; max observed anchor distance 508 mi, Burney CA -> NCT07229339); measurement =
+    straight-line miles from town center to each trial's nearest coordinate-bearing site
+    (rank.py/store.py haversine, tested since Phase 3a). Trials without coordinates are excluded
+    when a radius is set - disclosed in the UI footer. Unknown towns fail loud with an actionable
+    message and disable the run path; anchors beyond the selected radius are reported via st.info,
+    never smuggled past the filter (`_anchor_visibility`, unit-locked).
 
 **Open:**
 - Custom domain for the portfolio site: yes/no, and name.

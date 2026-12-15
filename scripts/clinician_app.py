@@ -47,7 +47,7 @@ if str(REPO / "src") not in sys.path:
 
 import streamlit as st
 
-from closer2home import embeddings, intake, llm, qa, rank, speech, store
+from closer2home import embeddings, geo, intake, llm, qa, rank, speech, store
 from closer2home.explain import explain_match
 from closer2home.labeling import label_trial, stated_fields, summarize_findings
 from closer2home.schema import PROFILE_FIELDS
@@ -178,6 +178,20 @@ def main() -> None:
         return
 
     problems = _config_problems()
+    center = geo.resolve_town_coords(
+        profile.get("location_city"), profile.get("location_state")
+    )
+    if center is None:
+        city, state = profile.get("location_city"), profile.get("location_state")
+        if not city or not state:
+            problems.append(
+                "distance search unavailable - the profile states no location (city/state)"
+            )
+        else:
+            problems.append(
+                f"distance search unavailable - {city!r}, {state} is not in the coordinate "
+                "table (src/closer2home/geo.py); add it or use a vignette town"
+            )
     for problem in problems:
         st.error(problem)
 
@@ -213,16 +227,25 @@ def main() -> None:
         st.success(f"Confirmed for this run: {', '.join(sorted(confirmed))}")
 
     # ---------------- ranking controls + run ----------------
-    c1, c2 = st.columns(2)
+    c1, c2, c3 = st.columns(3)
     with c1:
         max_candidates = int(st.number_input("Max diagnosis-matched candidates", 5, 200, 25, key="max_cand"))
     with c2:
         top_k = int(st.number_input("Trials to label criteria for (top-K)", 1, 10, 3, key="top_k"))
+    with c3:
+        # Default 550 covers all ten adjudicated vignette anchors out of the box (max
+        # observed anchor distance: 508 mi, Burney CA -> NCT07229339; probe 2026-12-15).
+        radius_miles = int(
+            st.slider("Search radius (miles)", 10, geo.MAX_RADIUS_MILES, 550, key="radius_slider")
+        )
 
     if st.button(
         "Rank + label trials", type="primary", disabled=bool(problems), key="run_btn"
     ):
-        _compute_analysis(profile, anchors, max_candidates, top_k, confirmed, profile_source_label)
+        _compute_analysis(
+            profile, anchors, max_candidates, top_k, confirmed,
+            profile_source_label, center, radius_miles,
+        )
 
     _render_analysis()
 
@@ -304,25 +327,47 @@ def _custom_note_intake() -> dict | None:
     return st.session_state.get("extracted_profile")
 
 
-def _anchor_candidates(
-    candidates: list[dict], anchors: dict[str, dict], by_id: dict[str, dict]
-) -> list[dict]:
-    """Ensure the vignette's first anchor stays visible in the candidate set.
+def _anchor_visibility(
+    candidates: list[dict], anchors: dict[str, dict], by_id: dict[str, dict],
+    lat: float, lon: float, radius_miles: float,
+) -> tuple[list[dict], list[str]]:
+    """Radius-aware anchor visibility (pure; no streamlit calls).
 
-    Pure function (no streamlit calls) so the empty-anchors case is unit-testable:
-    custom-note mode has no answer-key anchors, and the unguarded original raised
-    StopIteration on `next(iter(sorted({})))` - flaw verified against commit 1656527
-    on 2026-12-15 and locked by tests/test_clinician_app_internals.py.
+    An anchor within the selected radius but past the candidate cap is appended so
+    expectation-vs-live stays visible; an anchor beyond the radius is REPORTED, never
+    smuggled past the filter. Empty anchors iterate zero times - the StopIteration flaw
+    verified against commit 1656527 (2026-12-15) cannot recur by construction. Locked by
+    tests/test_clinician_app_internals.py.
     """
-    if anchors and not any(c["nct_id"] in anchors for c in candidates):
-        first_anchor = next(iter(sorted(anchors)))
-        return [*candidates, by_id[first_anchor]]
-    return candidates
+    appended: list[dict] = []
+    notes: list[str] = []
+    have = {c["nct_id"] for c in candidates}
+    for a_nct in sorted(anchors):
+        if a_nct in have:
+            continue
+        row = by_id.get(a_nct)
+        if row is None:
+            continue  # missing-anchor error handled upstream
+        d = rank.nearest_site_distance(row, lat, lon)
+        if d is not None and d <= radius_miles:
+            appended.append(row)
+        elif d is None:
+            notes.append(
+                f"Vignette anchor {a_nct} has no coordinate-bearing sites; "
+                "distance cannot be measured."
+            )
+        else:
+            notes.append(
+                f"Vignette anchor {a_nct} is ~{d:.0f} miles away - beyond the selected "
+                f"{radius_miles:g}-mile radius, so it is not offered as a candidate."
+            )
+    return appended, notes
 
 
 def _compute_analysis(
     profile: dict, anchors: dict[str, dict], max_candidates: int, top_k: int,
     confirmed: set[str], source_label: str,
+    center: tuple[float, float] | None = None, radius_miles: int = 550,
 ) -> None:
     """Run the pipeline once per Run click; persist results so rendering is stable
     across reruns and selections survive unrelated widget interactions."""
@@ -345,9 +390,36 @@ def _compute_analysis(
             )
             return
 
+        if center is None:
+            # defense in depth: the Run button is disabled when the town is unresolvable
+            st.error("Distance search requires a resolvable profile town - see above.")
+            return
+
+        # attach coordinate-bearing sites so distance filtering has something to measure
+        site_map: dict[str, list[dict]] = {}
+        for site_row in conn.execute(
+            "SELECT nct_id, facility, city, state, country, status, lat, lon FROM sites"
+        ):
+            site_map.setdefault(site_row["nct_id"], []).append(dict(site_row))
+        for r in rows:
+            r["sites"] = site_map.get(r["nct_id"], [])
+
         diagnosis = str(profile.get("cancer_type") or "")
         matched = [r for r in rows if diagnosis and store.matches_diagnosis(r, diagnosis)]
-        candidates = _anchor_candidates(matched[:max_candidates], anchors, by_id)
+        lat, lon = center
+        in_radius = []
+        for t in matched:
+            d = rank.nearest_site_distance(t, lat, lon)
+            if d is not None and d <= radius_miles:
+                in_radius.append(t)
+        candidates = in_radius[:max_candidates]
+
+        appended, notes = _anchor_visibility(
+            candidates, anchors, by_id, lat, lon, radius_miles
+        )
+        candidates.extend(appended)
+        for note in notes:
+            st.info(note)
 
         with st.spinner(f"Embedding profile + {len(candidates)} candidate trials..."):
             ranked = rank.rank_trials(profile, candidates, _embedder())
@@ -380,9 +452,18 @@ def _compute_analysis(
         st.session_state["kept_trials"] = []
         st.session_state["last_analysis"] = {
             "ranked": [
-                {"nct_id": rt.nct_id, "title": rt.title, "similarity": rt.similarity}
+                {
+                    "nct_id": rt.nct_id,
+                    "title": rt.title,
+                    "similarity": rt.similarity,
+                    "nearest_miles": (
+                        round(d) if (d := rank.nearest_site_distance(by_id[rt.nct_id], lat, lon)) is not None else None
+                    ),
+                }
                 for rt in ranked
             ],
+            "radius_miles": radius_miles,
+            "center_label": f"{profile.get('location_city')}, {profile.get('location_state')}",
             "anchors": anchors,
             "labeled": labeled,
             "confirmed": sorted(confirmed),
@@ -405,11 +486,13 @@ def _render_analysis() -> None:
     display = []
     for position, rt in enumerate(ranked, 1):
         anchor_info = anchors.get(rt["nct_id"]) or {}
+        nearest = rt.get("nearest_miles")
         display.append({
             "rank": position,
             "nct_id": rt["nct_id"],
             "title": rt["title"][:70],
             "similarity": round(rt["similarity"], 4),
+            "nearest_site_miles": nearest if nearest is not None else "—",
             "answer_key_expectation": anchor_info.get("expected_status", "—"),
         })
     st.dataframe(display, width="stretch", hide_index=True)
@@ -495,6 +578,9 @@ def _render_analysis() -> None:
             if confirmed
             else "confirmation mode: STRICT (nothing confirmed)"
         )
+        + f" · distance search: straight-line <= {analysis.get('radius_miles', '?')} mi from "
+          f"{analysis.get('center_label', 'unknown town')}, nearest site per trial; trials "
+          "without coordinate-bearing sites are excluded when a radius is set."
         + " · v1 limits: numeric evidence only for age/performance_status; keyword "
           "corroboration is conservative by design; extraction granularity varies "
           "run-to-run at temperature 0."
@@ -517,9 +603,9 @@ def _render_patient_view(profile: dict) -> None:
     """Patient side of the same session (owner P4 direction): kept trials or an honest
     empty state, on-demand plain-language explanations, and gated typed/spoken questions.
 
-    The empty state never implies a distance filter that does not exist yet - ranking
-    currently matches on diagnosis only, and the caption says so (town-coordinate source
-    for 'within chosen miles' is an open decision, flagged to the owner 2026-12-15).
+    Distance search shipped December 15 per owner spec: profile town center from geo.py,
+    selectable radius up to 2000 miles, straight-line measurement to each trial's nearest
+    coordinate-bearing site (rank.py/store.py, tested since Phase 3a).
     """
     st.subheader("Patient view — synthetic demonstration")
     kept = st.session_state.get("kept_trials", [])
@@ -530,11 +616,15 @@ def _render_patient_view(profile: dict) -> None:
             "this session."
         )
         st.caption(
-            "Keeps are made in the Clinician view after ranking. Pending increment: "
-            "distance-based search ('within chosen miles') needs a town-coordinate source; "
-            "ranking currently matches on diagnosis only, and this message says so rather "
-            "than implying a distance filter that does not exist yet."
+            "Keeps are made in the Clinician view after ranking within your chosen search "
+            "radius (straight-line miles from your town center to each trial's nearest site)."
         )
+        analysis = st.session_state.get("last_analysis") or {}
+        if analysis.get("center_label"):
+            st.caption(
+                f"Last ranking searched within {analysis.get('radius_miles', '?')} miles of "
+                f"{analysis['center_label']}."
+            )
         return
 
     problems = _patient_config_problems()

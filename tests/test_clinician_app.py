@@ -63,6 +63,8 @@ FAKE_ANALYSIS = {
     "confirmed": [],
     "source_label": "test fixture (not a live run)",
     "run_at": "2026-12-15T00:00:00+00:00",
+    "radius_miles": 550,
+    "center_label": "Testville, TX",
 }
 
 
@@ -135,9 +137,9 @@ def test_patient_view_empty_state_is_honest():
     assert not at.exception
     texts = " ".join(str(m.value) for m in at.markdown)
     assert "No match results to show" in texts
-    # the empty state must not imply a distance filter that does not exist yet
+    # the empty state describes the shipped distance search honestly (Dec 15 decision)
     captions = " ".join(str(c.value) for c in at.caption)
-    assert "diagnosis only" in captions
+    assert "straight-line miles" in captions
 
 
 def test_patient_view_renders_kept_trials_from_session():
@@ -165,3 +167,13 @@ def test_patient_view_custom_note_without_extraction_guides_back():
     assert not at.exception
     infos = " ".join(str(i.value) for i in at.info)
     assert "Clinician view" in infos                     # honest guidance, never a crash
+
+
+def test_radius_slider_matches_owner_spec():
+    # owner spec (Dec 15): selectable distance, maximum 2000 miles; default covers all
+    # adjudicated vignette anchors (probe: max anchor distance 508 mi -> default 550).
+    at = AppTest.from_file(APP, default_timeout=60)
+    at.run()
+    sliders = [sl for sl in at.slider if sl.label == "Search radius (miles)"]
+    assert len(sliders) == 1
+    assert 10 <= sliders[0].value <= 2000
