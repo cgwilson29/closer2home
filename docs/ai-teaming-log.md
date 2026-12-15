@@ -438,3 +438,34 @@ are authorized to proceed.
   home", which the team considers appropriate branding. No key material printed.
 - **Tests:** +9 fake-opener speech tests; 155 green. UI wiring (st.audio_input dictation for
   clinician intake and patient questions) lands in Phase 5 per plan.
+
+## 2026-12-15 — Phase 5a: clinician intake sources + selection workflow (keep up to three)
+
+- **Task:** Start Phase 5 per owner go-ahead ("lets start phase V"), first increment = the
+  clinician side of the P4 product direction: profile source choice (adjudicated vignette vs
+  custom note), note upload (.txt/.pdf/.docx per §12 item 15), voice dictation via the approved
+  Groq whisper path, and selection of up to three keeps from ranked results.
+- **Built:** `src/closer2home/uploads.py` - extract_upload_text with lazy pypdf/python-docx
+  imports (library core stays stdlib-only; missing deps fail loud with install guidance),
+  legacy .doc explicitly refused per the §12 item 15 flag, empty extractions fail loud.
+  `scripts/clinician_app.py` restructured: sidebar profile-source radio; custom-note intake
+  (file uploader, st.audio_input dictation -> speech.transcribe, editable text area, extraction
+  via intake.extract_profile with model-extraction labeling everywhere); selection workflow
+  (checkboxes on the top-10 ranked rows, cap of three enforced by disabling unchecked boxes and
+  a guard on append; unchecking is the only removal path so widget state and the kept list can
+  never desynchronize; each new ranking run resets the selection; source switching clears keeps
+  and their widget states). Analysis results now persist in session state across reruns - this
+  also fixes a Phase 3c flaw where any unrelated widget interaction wiped the rendered results.
+- **Bug fixed while wiring:** the anchor-inclusion guard would raise StopIteration on empty
+  anchors (custom-note mode has no answer-key anchors); guarded with `anchors and ...`.
+- **Dependencies:** pypdf + python-docx added to the `app` extra and dev group (uv.lock updated;
+  CI installs them via `uv sync --frozen`). Library core remains stdlib-only by design.
+- **Tests:** +11 (uploads: real hand-built PDF bytes with computed xref offsets, real in-memory
+  DOCX, txt roundtrip, unsupported/empty/bad-UTF8 fail-loud paths; AppTest: custom-note source
+  toggle renders uploader + text area). 166 green. Selection-widget behavior is Streamlit runtime
+  state - verified by headless launch (health HTTP 200) and design reasoning, not unit tests;
+  full click-through happens in the browser during Phase 5b/verification.
+- **Not done yet (Phase 5 remaining):** patient view (selected keeps or honest no-match-within-
+  distance message; typed/spoken questions through the qa.py gate), theming/styling, guided-tour
+  streamlit_app.py per §8 beats, data/demo_seed/ subset + Community Cloud deploy, full evaluation
+  run with dates/commits.

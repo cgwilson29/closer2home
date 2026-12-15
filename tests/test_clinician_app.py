@@ -26,6 +26,18 @@ def test_app_renders_without_exceptions():
     assert len(selectboxes[0].options) >= 10  # every draft vignette is selectable
 
 
+def test_custom_note_source_renders_intake_controls():
+    at = AppTest.from_file(APP, default_timeout=60)
+    at.run()
+    radios = [r for r in at.radio if r.label == "Profile source"]
+    assert len(radios) == 1
+    radios[0].set_value("Custom note")
+    at.run()
+    assert not at.exception
+    assert len(at.file_uploader) >= 1        # .txt/.pdf/.docx upload path present
+    assert len(at.text_area) >= 1            # editable note text
+
+
 def test_run_button_state_matches_configuration():
     at = AppTest.from_file(APP, default_timeout=60)
     at.run()

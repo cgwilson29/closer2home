@@ -1,21 +1,28 @@
 #!/usr/bin/env python3
-"""closer2home clinician view (Phase 3c): rank + label trials for one vignette profile,
-with explicit clinician confirmation driving kernel verdicts.
+"""closer2home clinician view (Phase 3c; extended in Phase 5a).
+
+Rank + label trials for a patient profile with explicit clinician confirmation driving
+kernel verdicts, and - per the owner's P4 product direction - select up to three matching
+trials ("keeps") from the ranked results. The profile source is either an adjudicated
+preset vignette or a custom clinical note: typed, uploaded (.txt/.pdf/.docx), or dictated
+via Groq whisper (owner-approved voice path).
 
 Launch:
     uv run streamlit run scripts/clinician_app.py
 
 Design notes - the honesty discipline carried into the UI:
   - Nothing is confirmed by default; the checkbox panel IS the confirmed_facts driver.
-    v1 verdicts currently consume confirmations only for numeric-evidence fields
-    (age, performance_status); the panel says so instead of implying more.
-  - The vignette's answer-key expectation (anchor expected_status) is shown next to the
-    live ranking result, never hidden behind it.
-  - Configuration failures disable the run path with a visible reason; there is no
-    silent fallback and no key material is ever displayed.
-  - Synthetic data only: draft vignettes from data/vignettes/ plus the local trial
-    store. This is a prescreening demonstration, not medical advice or an eligibility
-    determination.
+    v1 verdicts consume confirmations only for numeric-evidence fields (age,
+    performance_status); the panel says so instead of implying more.
+  - The vignette's answer-key expectation is shown next to the live ranking, never hidden.
+  - Custom-note profiles are model extractions and every surface labels them as such -
+    they are never presented with the authority of an adjudicated gold profile.
+  - Analysis results persist across reruns (session state), so selections and verdicts
+    survive unrelated widget interactions; each new ranking run resets the selection.
+  - Configuration failures disable the run path with a visible reason; there is no silent
+    fallback and no key material is ever displayed.
+  - Synthetic data only: this is a prescreening demonstration, not medical advice or an
+    eligibility determination.
 """
 
 from __future__ import annotations
@@ -34,12 +41,15 @@ if str(REPO / "src") not in sys.path:
 
 import streamlit as st
 
-from closer2home import embeddings, llm, rank, store
-from closer2home.labeling import label_trial, stated_fields, summarize_findings
+from closer2home import embeddings, intake, llm, rank, speech, store
+from closer2home.labeling import label_trial, stated_fields
 from closer2home.schema import PROFILE_FIELDS
+from closer2home.uploads import extract_upload_text
 
 VIGNETTE_DIR = REPO / "data" / "vignettes"
 STORE_PATH = REPO / "data" / "store" / "trials.sqlite"
+MAX_KEPT = 3          # owner product direction: clinician selects up to three trials
+_SELECT_ROWS = 10     # ranked rows offered for selection
 
 
 @st.cache_resource(show_spinner=False)
@@ -50,6 +60,11 @@ def _embedder() -> embeddings.GeminiEmbedder:
 @st.cache_resource(show_spinner=False)
 def _chat_settings() -> llm.LlmSettings:
     return llm.load_settings(env_file=REPO / ".env")
+
+
+@st.cache_resource(show_spinner=False)
+def _speech_settings() -> speech.SpeechSettings:
+    return speech.load_speech_settings(env_file=REPO / ".env")
 
 
 def _load_vignettes() -> dict[str, tuple[Path, dict]]:
@@ -82,8 +97,8 @@ def main() -> None:
     )
     st.title("closer2home — clinician view")
     st.caption(
-        "Phase 3c demonstration on synthetic draft vignettes. Prescreening aid only — "
-        "not medical advice, not an eligibility determination."
+        "Phase 5 demonstration on synthetic data. Prescreening aid only — not medical "
+        "advice, not an eligibility determination."
     )
 
     vignettes = _load_vignettes()
@@ -91,36 +106,61 @@ def main() -> None:
         st.error("No vignettes found in data/vignettes/ — nothing to demonstrate.")
         return
 
-    with st.sidebar:
-        st.header("Vignette")
-        vid = st.selectbox(
-            "Draft synthetic case", sorted(vignettes), key="vignette_select"
-        )
-        _path, data = vignettes[vid]
-        status = str(data.get("status", "unknown"))
-        if status == "adjudicated":
-            st.success(f"Status: {status}")
-        else:
-            st.warning(f"Status: {status} — labels are drafts, not clinical truth")
-        prov = data.get("provenance", {})
-        st.caption(
-            f"format: {data.get('format', '?')} · authored {prov.get('authored', '?')} · "
-            f"trial snapshot {prov.get('trial_snapshot_retrieved_on', '?')}"
-        )
-        with st.expander("Source input text (what the gold profile claims to state)"):
-            st.text(data.get("input_text", ""))
+    # ---------------- profile source ----------------
+    source = st.sidebar.radio(
+        "Profile source", ["Preset vignette", "Custom note"], key="source_select"
+    )
 
-    profile: dict = data["gold_profile"]
-    anchors: dict[str, dict] = {
-        a.get("nct_id"): a for a in data.get("anchor_trials", []) if a.get("nct_id")
-    }
+    # keeps belong to one source; switching sources clears them and their widget states
+    if st.session_state.get("kept_for") != source:
+        for key in [k for k in list(st.session_state) if k.startswith("keep_")]:
+            del st.session_state[key]
+        st.session_state["kept_trials"] = []
+        st.session_state["kept_for"] = source
+
+    anchors: dict[str, dict] = {}
+    profile: dict | None = None
+    profile_source_label = ""
+    if source == "Preset vignette":
+        with st.sidebar:
+            st.header("Vignette")
+            vid = st.selectbox(
+                "Draft synthetic case", sorted(vignettes), key="vignette_select"
+            )
+            _path, data = vignettes[vid]
+            status = str(data.get("status", "unknown"))
+            if status == "adjudicated":
+                st.success(f"Status: {status}")
+            else:
+                st.warning(f"Status: {status} — labels are drafts, not clinical truth")
+            prov = data.get("provenance", {})
+            st.caption(
+                f"format: {data.get('format', '?')} · authored {prov.get('authored', '?')} · "
+                f"trial snapshot {prov.get('trial_snapshot_retrieved_on', '?')}"
+            )
+            with st.expander("Source input text (what the gold profile claims to state)"):
+                st.text(data.get("input_text", ""))
+        profile = data["gold_profile"]
+        anchors = {
+            a.get("nct_id"): a for a in data.get("anchor_trials", []) if a.get("nct_id")
+        }
+        profile_source_label = f"vignette {vid} ({status})"
+    else:
+        profile = _custom_note_intake()
+        profile_source_label = "custom note (model extraction - not an adjudicated gold)"
 
     problems = _config_problems()
     for problem in problems:
         st.error(problem)
 
+    if profile is None:
+        st.info(
+            "Add a clinical note (type, upload, or dictate), then extract a profile to begin."
+        )
+        return
+
     # ---------------- profile + explicit confirmation panel ----------------
-    st.subheader(f"Patient profile — {vid}")
+    st.subheader(f"Patient profile — {profile_source_label}")
     stated = stated_fields(profile)
     rows = []
     for field in PROFILE_FIELDS:
@@ -160,13 +200,94 @@ def main() -> None:
     if st.button(
         "Rank + label trials", type="primary", disabled=bool(problems), key="run_btn"
     ):
-        _run_analysis(profile, anchors, max_candidates, top_k, confirmed)
+        _compute_analysis(profile, anchors, max_candidates, top_k, confirmed, profile_source_label)
+
+    _render_analysis()
 
 
-def _run_analysis(
+def _custom_note_intake() -> dict | None:
+    """Upload / dictate / type a clinical note and extract a profile from it.
+
+    Returns the extracted profile dict, or None when no extraction has run yet.
+    Extraction results are model output - every surface labels them as such.
+    """
+    st.subheader("Custom note intake")
+    col_up, col_voice = st.columns(2)
+
+    with col_up:
+        uploaded = st.file_uploader(
+            "Upload clinical note (.txt / .pdf / .docx)",
+            type=["txt", "pdf", "docx"], key="note_upload",
+        )
+        if uploaded is not None:
+            stamp = f"{uploaded.name}:{uploaded.size}"
+            if st.session_state.get("last_upload_stamp") != stamp:
+                try:
+                    text = extract_upload_text(uploaded.getvalue(), uploaded.name)
+                    st.session_state["custom_note"] = text
+                    st.session_state["last_upload_stamp"] = stamp
+                    st.success(f"Extracted {len(text)} characters from {uploaded.name}.")
+                except (ValueError, RuntimeError) as exc:
+                    st.error(str(exc))  # fail loud and visible; never a silent empty note
+
+    with col_voice:
+        try:
+            speech_settings = _speech_settings()
+            audio = st.audio_input("Dictate note", key="note_dictation")
+            if audio is not None and st.button("Transcribe dictation", key="transcribe_btn"):
+                try:
+                    with st.spinner(f"Transcribing with {speech_settings.model}..."):
+                        text = speech.transcribe(
+                            speech_settings, audio.getvalue(),
+                            filename=audio.name or "dictation.wav",
+                        )
+                    existing = (st.session_state.get("custom_note") or "").strip()
+                    st.session_state["custom_note"] = (existing + "\n" + text).strip()
+                    st.success("Dictation appended to the note.")
+                except Exception as exc:
+                    st.error(f"Transcription failed: {exc}")
+        except Exception as exc:
+            st.info(
+                f"Voice dictation unavailable ({type(exc).__name__}) - type or upload instead."
+            )
+
+    note = st.text_area("Note text (editable)", key="custom_note", height=200)
+
+    try:
+        _chat_settings()
+        chat_ready = True
+    except Exception as exc:
+        chat_ready = False
+        st.error(f"Profile extraction needs the chat model: {exc}")
+
+    if st.button(
+        "Extract profile from note", type="primary",
+        disabled=not (chat_ready and bool((note or "").strip())), key="extract_btn",
+    ):
+        try:
+            settings = _chat_settings()
+
+            def client(prompt: str) -> str:
+                return llm.chat(settings, [{"role": "user", "content": prompt}])
+
+            with st.spinner("Extracting profile (stated facts only)..."):
+                extracted = intake.extract_profile(note, client)
+            st.session_state["extracted_profile"] = extracted
+            st.success(
+                "Profile extracted - review below; unstated fields stay blank by design."
+            )
+        except Exception as exc:
+            st.error(f"Extraction failed: {exc}")
+
+    return st.session_state.get("extracted_profile")
+
+
+def _compute_analysis(
     profile: dict, anchors: dict[str, dict], max_candidates: int, top_k: int,
-    confirmed: set[str],
+    confirmed: set[str], source_label: str,
 ) -> None:
+    """Run the pipeline once per Run click; persist results so rendering is stable
+    across reruns and selections survive unrelated widget interactions."""
     try:
         conn = sqlite3.connect(STORE_PATH)
         conn.row_factory = sqlite3.Row
@@ -189,72 +310,162 @@ def _run_analysis(
         diagnosis = str(profile.get("cancer_type") or "")
         matched = [r for r in rows if diagnosis and store.matches_diagnosis(r, diagnosis)]
         candidates = matched[:max_candidates]
-        if not any(c["nct_id"] in anchors for c in candidates):
-            # keep the vignette's anchor visible so expectation-vs-live is never hidden
+        # `anchors and ...` guard: custom-note mode has no anchors; next(iter(...)) on an
+        # empty mapping would raise StopIteration (found while wiring Phase 5a).
+        if anchors and not any(c["nct_id"] in anchors for c in candidates):
             first_anchor = next(iter(sorted(anchors)))
             candidates.append(by_id[first_anchor])
 
-        st.subheader("Ranking (Gemini embeddings)")
         with st.spinner(f"Embedding profile + {len(candidates)} candidate trials..."):
             ranked = rank.rank_trials(profile, candidates, _embedder())
-
-        display = []
-        for position, rt in enumerate(ranked, 1):
-            anchor_info = anchors.get(rt.nct_id) or {}
-            display.append({
-                "rank": position,
-                "nct_id": rt.nct_id,
-                "title": rt.title[:70],
-                "similarity": round(rt.similarity, 4),
-                "answer_key_expectation": anchor_info.get("expected_status", "—"),
-            })
-        st.dataframe(display, use_container_width=True, hide_index=True)
 
         chat_settings = _chat_settings()
 
         def chat_client(prompt: str) -> str:
             return llm.chat(chat_settings, [{"role": "user", "content": prompt}])
 
-        st.subheader(f"Criterion labels (top-{top_k}, Groq {chat_settings.model})")
+        labeled = []
         for rt in ranked[:top_k]:
             row = by_id[rt.nct_id]
             marker = "  ← vignette anchor" if rt.nct_id in anchors else ""
-            st.markdown(
-                f"**{rt.nct_id}** · similarity {rt.similarity:.4f} · {rt.title[:80]}{marker}"
-            )
-            with st.spinner("Extracting + labeling criteria..."):
+            with st.spinner(f"Labeling criteria for {rt.nct_id}..."):
                 findings = label_trial(row, profile, chat_client, confirmed_facts=confirmed)
-            if not findings:
-                st.caption("(no criteria extracted / no eligibility text)")
-                continue
-            verdict_rows = [
-                {
-                    "verdict": f.status,
-                    "criterion": f.criterion_id[:90],
-                    "reason": f.reason[:120],
-                }
-                for f in findings
-            ]
-            st.dataframe(verdict_rows, use_container_width=True, hide_index=True)
-            summary = summarize_findings(findings)
-            st.caption(
-                f"summary: met={summary['met']} not_met={summary['not_met']} "
-                f"uncertain={summary['uncertain']} total={summary['total']}"
-            )
+            labeled.append({
+                "nct_id": rt.nct_id,
+                "title": rt.title,
+                "similarity": rt.similarity,
+                "marker": marker,
+                "findings": [
+                    {"status": f.status, "criterion_id": f.criterion_id, "reason": f.reason}
+                    for f in findings
+                ],
+            })
 
-        st.caption(
-            f"run_at {datetime.now(timezone.utc).isoformat(timespec='seconds')} · "
-            + (
-                f"confirmation mode: explicit clinician confirmations ({', '.join(sorted(confirmed))})"
-                if confirmed
-                else "confirmation mode: STRICT (nothing confirmed)"
-            )
-            + " · v1 limits: numeric evidence only for age/performance_status; keyword "
-              "corroboration is conservative by design; extraction granularity varies "
-              "run-to-run at temperature 0."
-        )
+        # a fresh ranking run starts with a fresh selection (predictable demo state)
+        for key in [k for k in list(st.session_state) if k.startswith("keep_")]:
+            del st.session_state[key]
+        st.session_state["kept_trials"] = []
+        st.session_state["last_analysis"] = {
+            "ranked": [
+                {"nct_id": rt.nct_id, "title": rt.title, "similarity": rt.similarity}
+                for rt in ranked
+            ],
+            "anchors": anchors,
+            "labeled": labeled,
+            "confirmed": sorted(confirmed),
+            "source_label": source_label,
+            "run_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        }
     except Exception as exc:  # fail loud and visible - no silent degradation
         st.exception(exc)
+
+
+def _render_analysis() -> None:
+    """Render the persisted analysis (if any): ranking, selection workflow, verdicts."""
+    analysis = st.session_state.get("last_analysis")
+    if not analysis:
+        return
+    ranked = analysis["ranked"]
+    anchors = analysis["anchors"]
+
+    st.subheader("Ranking (Gemini embeddings)")
+    display = []
+    for position, rt in enumerate(ranked, 1):
+        anchor_info = anchors.get(rt["nct_id"]) or {}
+        display.append({
+            "rank": position,
+            "nct_id": rt["nct_id"],
+            "title": rt["title"][:70],
+            "similarity": round(rt["similarity"], 4),
+            "answer_key_expectation": anchor_info.get("expected_status", "—"),
+        })
+    st.dataframe(display, use_container_width=True, hide_index=True)
+
+    # ---------------- selection workflow (owner direction: keep up to three) ----------
+    st.subheader(f"Select trials to keep (up to {MAX_KEPT})")
+    st.caption(
+        "Selections reset on each new ranking run. The patient view will show these keeps, "
+        "or an honest no-match message."
+    )
+    kept = st.session_state.setdefault("kept_trials", [])
+    kept_ids = {k["nct_id"] for k in kept}
+    at_cap = len(kept) >= MAX_KEPT
+
+    selectable = ranked[:_SELECT_ROWS]
+    if not selectable:
+        st.caption("(no candidates to select)")
+    for rt in selectable:
+        already = rt["nct_id"] in kept_ids
+        disabled = (not already) and at_cap
+        cbox, ctext = st.columns([1, 12])
+        with cbox:
+            checked = st.checkbox(
+                "keep", value=already, key=f"keep_{rt['nct_id']}",
+                disabled=disabled, label_visibility="collapsed",
+            )
+        with ctext:
+            expectation = (anchors.get(rt["nct_id"]) or {}).get("expected_status", "—")
+            suffix = f" · answer key: {expectation}" if expectation != "—" else ""
+            st.markdown(
+                f"**{rt['nct_id']}** · similarity {rt['similarity']:.4f} · "
+                f"{rt['title'][:70]}{suffix}"
+            )
+        if already and not checked:
+            # unchecking is the only removal path - no separate button, so widget state
+            # and the kept list can never desynchronize
+            st.session_state["kept_trials"] = [
+                k for k in kept if k["nct_id"] != rt["nct_id"]
+            ]
+            kept = st.session_state["kept_trials"]
+            kept_ids = {k["nct_id"] for k in kept}
+        elif checked and not already and len(kept) < MAX_KEPT:
+            kept.append({"nct_id": rt["nct_id"], "title": rt["title"]})
+
+    current_kept = st.session_state.get("kept_trials", [])
+    st.markdown(f"**Kept trials ({len(current_kept)}/{MAX_KEPT})**")
+    if not current_kept:
+        st.caption("(none selected yet - check up to three rows above)")
+    else:
+        for k in current_kept:
+            st.markdown(f"- {k['nct_id']} · {k['title'][:70]}")
+
+    # ---------------- criterion labels (persisted) ----------------
+    st.subheader("Criterion labels")
+    if not analysis["labeled"]:
+        st.caption("(no criteria extracted / no eligibility text)")
+    for item in analysis["labeled"]:
+        st.markdown(
+            f"**{item['nct_id']}** · similarity {item['similarity']:.4f} · "
+            f"{item['title'][:80]}{item['marker']}"
+        )
+        if not item["findings"]:
+            st.caption("(no criteria extracted / no eligibility text)")
+            continue
+        verdict_rows = [
+            {"verdict": fd["status"], "criterion": fd["criterion_id"][:90], "reason": fd["reason"][:120]}
+            for fd in item["findings"]
+        ]
+        st.dataframe(verdict_rows, use_container_width=True, hide_index=True)
+        counts = {"met": 0, "not_met": 0, "uncertain": 0}
+        for fd in item["findings"]:
+            counts[fd["status"]] = counts.get(fd["status"], 0) + 1
+        st.caption(
+            f"summary: met={counts['met']} not_met={counts['not_met']} "
+            f"uncertain={counts['uncertain']} total={len(item['findings'])}"
+        )
+
+    confirmed = analysis["confirmed"]
+    st.caption(
+        f"run_at {analysis['run_at']} · profile source: {analysis['source_label']} · "
+        + (
+            f"confirmation mode: explicit clinician confirmations ({', '.join(confirmed)})"
+            if confirmed
+            else "confirmation mode: STRICT (nothing confirmed)"
+        )
+        + " · v1 limits: numeric evidence only for age/performance_status; keyword "
+          "corroboration is conservative by design; extraction granularity varies "
+          "run-to-run at temperature 0."
+    )
 
 
 if __name__ == "__main__":
