@@ -243,10 +243,11 @@ with the December 14 planning sessions.
     CLOSER2HOME_EMBED_MODEL override); vectors are provider-specific but regenerable by design.
     Phase 3a ships the client and ranker with fake-embedder tests; live smoke runs when the owner
     adds GEMINI_API_KEY to .env.
+12. Explanation/Q&A model (December 15): v1 wires both to the same Groq client as intake
+    (gpt-oss-120b) - one provider, one key, free tier covers demo scale; clients are
+    injectable and config-swappable, so a different model stays a one-line change.
 
 **Open:**
-- Explanation/Q&A model choices: intake is settled on Groq; explanation and Q&A may want
-  the same or a different model — decide before Phase 4.
 - Custom domain for the portfolio site: yes/no, and name.
 - Repo visibility flip date: repo is designed public-safe (reference docs and secrets are
   git-ignored); flip when Phase 1 lands something worth showing.

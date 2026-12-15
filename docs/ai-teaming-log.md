@@ -369,3 +369,27 @@ are authorized to proceed.
   claim. The clinician view badge was already dynamic and now shows adjudicated.
 - **Provenance note:** evaluation baselines (runs 1-9) remain valid as cited - gold content is
   unchanged apart from the status string; future runs cite adjudicated answer keys.
+
+## 2026-12-15 — Phase 4: plain-language explanation + keep-gated Q&A (library-first)
+
+- **Task:** Proceed to the next phase per owner instruction, and answer where Streamlit
+  theming/styling lands. ARCHITECTURE.md §10 places demo-tutorial polish, styling, and the
+  Community Cloud deploy in Phase 5 - style wraps stable functionality; clinician-view visual
+  polish rides along there. An earlier minimal theme pass remains possible at owner's option.
+- **Model decision (§12 open item):** explanation/Q&A wired to the same Groq client as intake
+  for v1 (gpt-oss-120b); injectable + config-swappable by design. Recorded as §12 item 12.
+- **Built:** `src/closer2home/explain.py` - deterministic Flesch-Kincaid readability check
+  (pure Python, documented heuristics), bounded rewrite loop with an explicit honesty
+  constraint (simplification may not remove uncertainty), honest flagging when the grade
+  target is unreachable, empty output fails loud. `src/closer2home/qa.py` - deterministic keep
+  gate (exactly one kept trial; refusal precedes any network call), citation requirement
+  ([trial] / [profile:<field>]), eligibility-claim blocklist with one bounded correction
+  attempt then QaGuardError - violations are never shipped. `scripts/explain_qa_smoke.py`
+  demonstrates both hard rules live (the keep is simulated and disclosed).
+- **Live smoke results (C2H-01 anchor, adjudicated vignette):** explanation measured grade
+  4.28 vs target <= 8 on the first draft (meets_target=True, rewrites_used=0); a question
+  before any keep was refused by the gate; after the simulated keep the answer passed both
+  guards (citations present, zero eligibility claims).
+- **Tests:** +19 (readability math, rewrite-loop honesty paths, gate ordering - refusal
+  precedes any client call, guard retries). 145 green. UI wiring for these modules belongs to
+  Phase 5's demo tutorial per §10 - deliberately not bolted onto the clinician view now.
