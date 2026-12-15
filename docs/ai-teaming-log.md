@@ -160,3 +160,18 @@ during the work, not reconstructed. The author is responsible for all submitted 
 - **New findings recorded for adjudication round 2** (data/README.md): list-field wording
   variance; disease_status tie-break when two terms are plainly described (C2H-06); C2H-09
   granularity/borderline inference. None applied unilaterally.
+
+## 2026-12-15 — Official post-adjudication baseline (run 5)
+
+- **Run 5 (official):** `eval_results/intake-eval-20261215T044540Z-groq.json`, recorded against
+  commit fbdc17d - **110/120 field checks correct (91.7%)**, all ten vignettes scored, zero
+  invented, zero missed; C2H-02/04/05/07 clean at 100%. Run 4 (pre-commit) also scored
+  110/120 with a different composition: per-run variance of +/-2 fields on individual vignettes
+  is confirmed (C2H-02 disease_status fixed by the gold correction; C2H-06 diagnosis and
+  C2H-10 prior_therapies swapped the other way). The overall rate held at 91.7% across both
+  runs - citable as the baseline with this variance note attached.
+- Every remaining non-correct verdict maps to a documented round-2 finding (list-field wording
+  variance, disease_status tie-break, granularity/borderline inference) or is honest model
+  behavior kept visible by design: C2H-03's status inferred from clean scans stays flagged
+  added_unstated; C2H-01's diagnosis dropped its stage against the contract and stays wrong.
+  Nothing new required unilateral action.
