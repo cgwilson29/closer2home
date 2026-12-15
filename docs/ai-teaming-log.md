@@ -556,3 +556,43 @@ through validation tests and re-adjudication. Awaiting owner choice before imple
   launch re-checked: health HTTP 200, clean log. Live click-through of radius filtering remains
   browser work (network path); distance semantics themselves are library-tested since Phase 3a and
   the anchor probe ran against real store data offline.
+
+## 2026-12-15 — Phase 5 optimization batch: demo login gate, location override, live slider, distance map
+
+- **Owner request (verbatim intent):** manual city/state selection for custom notes or when a note lacks
+  location; slider changes trigger out-of-distance warnings without re-running labeling; a map of the patient
+  town + trial points with the distance radius shown; demo logins (PROVIDER/Provider1 sees all patients or
+  enters his own; PATIENT01../Patient1.. see only their own data and selected trials) - "lets start here before
+  making other changes." All four implemented.
+- **Handoff continuation:** the previous agent session ran out of context mid-build, leaving uncommitted
+  geo/auth/test patches at `5 failed, 10 passed`. Diagnosed on resume: (1) `geo.resolve_town_coords` folded state
+  codes to lowercase per repo convention (`schema._STATES` stores 'al') while TOWN_COORDS keys are uppercase -
+  every lookup returned None; fixed with `.upper()` on the resolved code. (2) `auth.verify_credentials` did not
+  strip password whitespace despite its docstring promising it. Both fixed; auth+geo green at 15/15 before the
+  app was touched.
+- **Auth (`src/closer2home/auth.py`, new):** DEMO_ACCOUNTS built programmatically (PROVIDER + PATIENT01..10 ->
+  C2H-01..10); `verify_credentials` exact-match, surrounding whitespace stripped, returns a record WITHOUT the
+  password. Honesty disclosure lives on the login screen: hardcoded synthetic credentials, no hashing/rate
+  limiting/real security, must never guard real patient data.
+- **App restructure (`scripts/clinician_app.py`):** session `auth` gate before any app content; logout wipes ALL
+  session keys (leakage lock in tests); patient logins render only their own case's gold profile and keeps with
+  zero clinician controls (test-locked). Keeps moved from a single `kept_trials` list to `keeps_by_patient` keyed
+  by vignette id or "custom"; keep/confirm/explain widget keys scoped accordingly - this also fixed a latent leak
+  where confirmation checkboxes were shared across patients in one session.
+- **Location override:** `_location_override()` renders search-center city/state inputs (keys scoped per patient,
+  prefilled from the profile); state accepts full names or postal codes; overrides move the search center only and
+  never mutate the stored profile; a visible "overridden by clinician" caption appears when they differ.
+- **Live slider:** `_render_analysis` compares the live `radius_slider` value against the persisted run radius -
+  narrower marks beyond trials in the ranking table, blocks new keeps past the current radius, and warns; wider
+  shows an info prompting a re-rank. Zero network: everything renders from session state (test-locked at 350 mi
+  against a 1000-mi run).
+- **Map:** ranked entries now persist `nearest_lat`/`nearest_lon` (inline min over attached sites via
+  `store.haversine_miles`; rank.py's tested API untouched) plus analysis-level `center_lat`/`center_lon`.
+  `_render_distance_map` draws a PolygonLayer ring at the CURRENT slider radius (`geo.circle_polygon`, spherical
+  Earth R=3958.7611 matching store), and a ScatterplotLayer with town + nearest sites colored green/red in/out of
+  radius; zoom banded by radius. Analyses without coordinates show a visible "map unavailable" caption instead of
+  an empty misleading map. No new dependencies (pydeck ships with streamlit).
+- **Tests:** 201 green (182 before the batch: +7 auth, +3 geo state-folding/circle, net +9 app tests - login gate
+  block/unlock/reject/logout-wipe, per-patient keep scoping, patient isolation, location-override prefill and
+  resolvability, narrow/widen slider feedback). Headless launch re-checked: health HTTP 200, clean log. Live
+  browser click-through of the map canvas remains manual work (pydeck does not render under AppTest).

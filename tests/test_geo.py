@@ -38,3 +38,34 @@ def test_every_vignette_town_is_in_the_table():
         if resolve_town_coords(gp.get("location_city"), gp.get("location_state")) is None:
             missing.append((data["vignette_id"], gp.get("location_city"), gp.get("location_state")))
     assert not missing, f"towns missing from geo.TOWN_COORDS: {missing}"
+
+
+def test_state_names_fold_to_postal_codes():
+    # schema.STATE_ALIASES is adjudicated; geo must accept full state names too
+    from closer2home.geo import resolve_town_coords as rtc
+    assert rtc("Burney", "California") == rtc("burney", "CA")
+    assert rtc("Mexico", "Missouri") is not None
+    assert rtc("Nowhere", "ZZ") is None
+
+
+def test_circle_polygon_is_closed_and_radius_accurate():
+    from closer2home.geo import circle_polygon
+    from closer2home.store import haversine_miles
+
+    lat, lon, radius = 36.6106, -88.3021, 550.0
+    ring = circle_polygon(lat, lon, radius)
+    assert ring[0] == ring[-1]                       # closed
+    assert len(ring) == 73                           # n_points + 1
+    for lo, la in ring:
+        d = haversine_miles(lat, lon, la, lo)
+        assert abs(d - radius) / radius < 0.02       # within 2% of the requested radius
+
+
+def test_circle_polygon_rejects_nonpositive_radius():
+    from closer2home.geo import circle_polygon
+    try:
+        circle_polygon(0.0, 0.0, 0)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("zero radius must raise")

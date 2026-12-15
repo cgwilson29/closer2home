@@ -1,9 +1,13 @@
-"""Clinician view smoke (Phase 3c): the app must render headlessly without exceptions.
+"""Clinician view smoke (Phase 3c; extended for the Phase 5 optimization batch):
+the app must render headlessly without exceptions.
 
 Runs against whatever configuration exists. With no keys/store (CI) the run path is
 disabled with visible reasons - that state is part of what we assert. Deep behavior
 lives in the tested library modules (rank/labeling/kernel), not here; this test only
 proves the UI wires up and degrades honestly.
+
+Phase 5 batch additions: demo login gate, per-patient keeps/confirmations, clinician
+location override, live slider feedback without re-running, distance map wiring.
 """
 
 import copy
@@ -17,9 +21,74 @@ from streamlit.testing.v1 import AppTest  # noqa: E402
 
 APP = str(Path(__file__).resolve().parents[1] / "scripts" / "clinician_app.py")
 
+PROVIDER_AUTH = {"role": "provider", "username": "TESTPROVIDER"}
+PATIENT01_AUTH = {"role": "patient", "username": "PATIENT01", "patient_id": "C2H-01"}
+
+
+def _app(auth=None, **session):
+    """AppTest pre-seeded with a session (auth defaults to a provider login)."""
+    at = AppTest.from_file(APP, default_timeout=60)
+    at.session_state["auth"] = dict(auth) if auth is not None else dict(PROVIDER_AUTH)
+    for key, value in session.items():
+        at.session_state[key] = copy.deepcopy(value)
+    return at
+
+
+# ---------- demo login gate (owner decision 2026-12-15; demo-grade only) ----------
+
+def test_login_gate_blocks_app_until_sign_in():
+    at = AppTest.from_file(APP, default_timeout=60)
+    at.run()
+    assert not at.exception
+    assert any(b.key == "login_btn" for b in at.button)
+    # no clinician controls leak through the gate
+    assert not [sb for sb in at.selectbox if sb.label == "Draft synthetic case"]
+
+
+def test_invalid_demo_credentials_are_rejected_visibly():
+    at = AppTest.from_file(APP, default_timeout=60)
+    at.run()
+    next(t for t in at.text_input if t.key == "login_user").set_value("PROVIDER")
+    next(t for t in at.text_input if t.key == "login_pass").set_value("wrongpass")
+    next(b for b in at.button if b.key == "login_btn").click()
+    at.run()
+    assert not at.exception
+    assert len(at.error) >= 1                       # rejection is visible, never silent
+    auth = at.session_state.get("auth")
+    assert not isinstance(auth, dict)               # still locked out
+
+
+def test_valid_provider_login_unlocks_the_app():
+    at = AppTest.from_file(APP, default_timeout=60)
+    at.run()
+    next(t for t in at.text_input if t.key == "login_user").set_value("PROVIDER")
+    next(t for t in at.text_input if t.key == "login_pass").set_value("Provider1")
+    next(b for b in at.button if b.key == "login_btn").click()
+    at.run()
+    assert not at.exception
+    auth = at.session_state.get("auth")
+    assert isinstance(auth, dict) and auth["role"] == "provider"
+    assert [sb for sb in at.selectbox if sb.label == "Draft synthetic case"]
+
+
+def test_logout_wipes_session_state():
+    # cross-patient leakage lock: logging out must clear profiles, keeps and analyses
+    at = _app(
+        last_analysis={"ranked": [], "anchors": {}, "labeled": [], "confirmed": []},
+        keeps_by_patient={"C2H-01": [{"nct_id": "NCT07229339", "title": "t"}]},
+    )
+    at.run()
+    next(b for b in at.button if b.key == "logout_btn").click()
+    at.run()
+    assert not at.exception
+    auth = at.session_state.get("auth")
+    assert not isinstance(auth, dict)               # back at the login form
+    assert "last_analysis" not in at.session_state
+    assert "keeps_by_patient" not in at.session_state
+
 
 def test_app_renders_without_exceptions():
-    at = AppTest.from_file(APP, default_timeout=60)
+    at = _app()
     at.run()
     assert not at.exception
     selectboxes = [sb for sb in at.selectbox if sb.label == "Draft synthetic case"]
@@ -28,7 +97,7 @@ def test_app_renders_without_exceptions():
 
 
 def test_custom_note_source_renders_intake_controls():
-    at = AppTest.from_file(APP, default_timeout=60)
+    at = _app()
     at.run()
     radios = [r for r in at.radio if r.label == "Profile source"]
     assert len(radios) == 1
@@ -40,7 +109,7 @@ def test_custom_note_source_renders_intake_controls():
 
 
 def test_run_button_state_matches_configuration():
-    at = AppTest.from_file(APP, default_timeout=60)
+    at = _app()
     at.run()
     assert not at.exception
     buttons = [b for b in at.button if b.label == "Rank + label trials"]
@@ -68,9 +137,10 @@ FAKE_ANALYSIS = {
 }
 
 
-def _app_with_fake_analysis():
-    at = AppTest.from_file(APP, default_timeout=60)
-    at.session_state["last_analysis"] = copy.deepcopy(FAKE_ANALYSIS)
+def _app_with_fake_analysis(**extra_session):
+    session = {"last_analysis": FAKE_ANALYSIS}
+    session.update(extra_session)
+    at = _app(**session)
     at.run()
     return at
 
@@ -103,7 +173,7 @@ def test_selection_workflow_caps_at_three_and_uncheck_removes():
     for key in keys[:3]:
         box(key).set_value(True)
     at.run()
-    kept = at.session_state["kept_trials"]
+    kept = at.session_state["keeps_by_patient"]["C2H-01"]   # default vignette scope
     assert len(kept) == 3                               # cap honored through the UI path
 
     fourth = keys[3]
@@ -112,14 +182,27 @@ def test_selection_workflow_caps_at_three_and_uncheck_removes():
     except Exception:
         pass
     at.run()
-    assert len(at.session_state["kept_trials"]) == 3    # append guard held
+    assert len(at.session_state["keeps_by_patient"]["C2H-01"]) == 3   # append guard held
 
     first = keys[0]
     box(first).set_value(False)                         # unchecking is the removal path
     at.run()
-    kept = at.session_state["kept_trials"]
+    kept = at.session_state["keeps_by_patient"]["C2H-01"]
     assert len(kept) == 2
-    assert first.removeprefix("keep_") not in {k["nct_id"] for k in kept}
+    assert first.removeprefix("keep_C2H-01_") not in {k["nct_id"] for k in kept}
+
+
+def test_keeps_are_scoped_per_patient():
+    # switching vignettes must never mix one patient's selections into another's
+    at = _app_with_fake_analysis(keeps_by_patient={
+        "C2H-01": [{"nct_id": "NCT00000001", "title": "Fixture Trial 1"}],
+        "C2H-02": [{"nct_id": "NCT00000002", "title": "Fixture Trial 2"}],
+    })
+    assert not at.exception
+    # the C2H-01 scope shows only its own keep checked; C2H-02's is untouched in state
+    keeps = at.session_state["keeps_by_patient"]
+    assert [k["nct_id"] for k in keeps["C2H-01"]] == ["NCT00000001"]
+    assert [k["nct_id"] for k in keeps["C2H-02"]] == ["NCT00000002"]
 
 
 # ---------- Phase 5b patient view (render-level; network paths stay manual) ----------
@@ -130,7 +213,7 @@ def _set_radio(at, label, value):
 
 
 def test_patient_view_empty_state_is_honest():
-    at = AppTest.from_file(APP, default_timeout=60)
+    at = _app()
     at.run()
     _set_radio(at, "View", "Patient")
     at.run()
@@ -142,24 +225,40 @@ def test_patient_view_empty_state_is_honest():
     assert "straight-line miles" in captions
 
 
-def test_patient_view_renders_kept_trials_from_session():
-    at = AppTest.from_file(APP, default_timeout=60)
-    at.session_state["kept_for"] = "Preset vignette"     # survive the source-switch clear
-    at.session_state["kept_trials"] = [
-        {"nct_id": "NCT07229339", "title": "Zipalertinib Trial"}
-    ]
+def test_provider_preview_shows_selected_vignettes_keeps():
+    at = _app(keeps_by_patient={
+        "C2H-01": [{"nct_id": "NCT07229339", "title": "Zipalertinib Trial"}]
+    })
     at.run()
     _set_radio(at, "View", "Patient")
     at.run()
     assert not at.exception
     texts = " ".join(str(m.value) for m in at.markdown)
     assert "NCT07229339" in texts                        # the keep is shown to the patient
-    explain_buttons = [b for b in at.button if b.key == "explain_NCT07229339"]
+    explain_buttons = [b for b in at.button if b.key == "explain_C2H-01_NCT07229339"]
     assert len(explain_buttons) == 1                     # on-demand explanation offered
 
 
-def test_patient_view_custom_note_without_extraction_guides_back():
-    at = AppTest.from_file(APP, default_timeout=60)
+def test_patient_login_sees_only_their_own_case():
+    at = _app(
+        auth=PATIENT01_AUTH,
+        keeps_by_patient={
+            "C2H-01": [{"nct_id": "NCT07229339", "title": "Zipalertinib Trial"}],
+            "C2H-02": [{"nct_id": "NCT99999999", "title": "Other Patient Keep"}],
+        },
+    )
+    at.run()
+    assert not at.exception
+    texts = " ".join(str(m.value) for m in at.markdown)
+    assert "NCT07229339" in texts                        # own keep visible
+    assert "NCT99999999" not in texts                    # another patient's keep is NOT
+    # clinician controls never render inside a patient session
+    assert not [r for r in at.radio if r.label == "Profile source"]
+    assert not [sb for sb in at.selectbox if sb.label == "Draft synthetic case"]
+
+
+def test_provider_preview_custom_note_without_extraction_guides_back():
+    at = _app()
     at.run()
     _set_radio(at, "Profile source", "Custom note")
     _set_radio(at, "View", "Patient")
@@ -172,8 +271,51 @@ def test_patient_view_custom_note_without_extraction_guides_back():
 def test_radius_slider_matches_owner_spec():
     # owner spec (Dec 15): selectable distance, maximum 2000 miles; default covers all
     # adjudicated vignette anchors (probe: max anchor distance 508 mi -> default 550).
-    at = AppTest.from_file(APP, default_timeout=60)
+    at = _app()
     at.run()
     sliders = [sl for sl in at.slider if sl.label == "Search radius (miles)"]
     assert len(sliders) == 1
     assert 10 <= sliders[0].value <= 2000
+
+
+def test_location_override_inputs_are_prefilled_and_resolvable():
+    # owner request (Dec 15): clinician can enter/override the search-center city+state
+    at = _app()
+    at.run()
+    assert not at.exception
+    from closer2home import geo
+    city = next(t for t in at.text_input if t.key == "loc_city_C2H-01")
+    state = next(t for t in at.text_input if t.key == "loc_state_C2H-01")
+    assert city.value.strip() and state.value.strip()   # prefilled from the vignette
+    assert geo.resolve_town_coords(city.value, state.value) is not None
+
+
+def _straddling_analysis():
+    analysis = copy.deepcopy(FAKE_ANALYSIS)
+    analysis["radius_miles"] = 1000                     # ranking ran wide...
+    for i, rt in enumerate(analysis["ranked"]):
+        rt["nearest_miles"] = 100 + i * 200            # ...sites at 100..900 mi
+    return analysis
+
+
+def test_narrowing_slider_marks_beyond_trials_without_rerun():
+    # owner request (Dec 15): slider changes take effect at render time - zero network
+    at = _app_with_fake_analysis(last_analysis=_straddling_analysis())
+    slider = next(sl for sl in at.slider if sl.key == "radius_slider")
+    slider.set_value(350)
+    at.run()
+    assert not at.exception
+    warns = " ".join(str(w.value) for w in at.warning)
+    assert "narrowed" in warns                          # visible, honest feedback
+    beyond_boxes = [c for c in at.checkbox if c.key.startswith("keep_") and c.disabled]
+    assert len(beyond_boxes) == 3                       # 500/700/900 mi rows blocked
+
+
+def test_widening_slider_prompts_rerank():
+    at = _app_with_fake_analysis(last_analysis=_straddling_analysis())
+    slider = next(sl for sl in at.slider if sl.key == "radius_slider")
+    slider.set_value(1500)
+    at.run()
+    assert not at.exception
+    infos = " ".join(str(i.value) for i in at.info)
+    assert "Re-rank" in infos                           # widening needs a fresh run

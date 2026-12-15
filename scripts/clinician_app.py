@@ -47,6 +47,7 @@ if str(REPO / "src") not in sys.path:
 
 import streamlit as st
 
+from closer2home import auth as demoauth
 from closer2home import embeddings, geo, intake, llm, qa, rank, speech, store
 from closer2home.explain import explain_match
 from closer2home.labeling import label_trial, stated_fields, summarize_findings
@@ -98,6 +99,188 @@ def _config_problems() -> list[str]:
     return problems
 
 
+
+# ---------------- demo login gate (owner decision 2026-12-15; DEMO-GRADE ONLY) ----------
+
+
+def _logout() -> None:
+    """Clear ALL session state, then drop back to the login form.
+
+    Wiping everything (not just keeps) is deliberate: a shared browser must never carry
+    one patient's profile, confirmations or selections into another login.
+    """
+    for key in list(st.session_state):
+        del st.session_state[key]
+    st.session_state["auth"] = None
+    st.rerun()
+
+
+def _login_gate() -> dict | None:
+    """Demo credential gate. Returns the session auth record, or None while logged out."""
+    auth = st.session_state.get("auth")
+    if isinstance(auth, dict):
+        with st.sidebar:
+            st.caption(f"Signed in as **{auth['username']}** ({auth['role']})")
+            if st.button("Log out", key="logout_btn"):
+                _logout()
+        return auth
+
+    st.subheader("Demo sign-in")
+    st.info(
+        "Demonstration logins only - hardcoded synthetic credentials, no hashing and no "
+        "real security. This gate keeps role-appropriate views apart in a demo; it must "
+        "never guard real patient data."
+    )
+    username = st.text_input("Username", key="login_user")
+    password = st.text_input("Password", type="password", key="login_pass")
+    if st.button("Sign in", type="primary", key="login_btn"):
+        record = demoauth.verify_credentials(username, password)
+        if record is None:
+            st.error("Invalid demo credentials - see the accounts listed below.")
+        else:
+            st.session_state["auth"] = record
+            st.rerun()
+    with st.expander("Demo accounts (synthetic data only)"):
+        st.markdown(
+            "- **PROVIDER** / `Provider1` - clinician view; any vignette patient or a custom note\n"
+            + "".join(
+                f"- **PATIENT{i:02d}** / `Patient{i}` - sees only case C2H-{i:02d}\n"
+                for i in range(1, demoauth.DEMO_PATIENT_COUNT + 1)
+            )
+        )
+    return None
+
+
+def _keeps_store() -> dict:
+    """Per-patient kept trials: {active_key: [{nct_id, title}, ...]} (session-scoped).
+
+    Keyed by vignette id or "custom" so switching patients never mixes selections.
+    """
+    return st.session_state.setdefault("keeps_by_patient", {})
+
+
+def _nearest_site_row(row: dict, lat: float, lon: float) -> tuple[dict | None, float | None]:
+    """Closest coordinate-bearing site of a trial row plus its straight-line miles.
+
+    Inline min over the attached sites so the map can plot WHICH site wins; rank.py's
+    tested distance API stays untouched.
+    """
+    best: dict | None = None
+    best_d: float | None = None
+    for site in row.get("sites") or []:
+        slat, slon = site.get("lat"), site.get("lon")
+        if slat is None or slon is None:
+            continue
+        d = store.haversine_miles(lat, lon, float(slat), float(slon))
+        if best_d is None or d < best_d:
+            best, best_d = site, d
+    return best, best_d
+
+
+def _location_override(
+    profile: dict, active_key: str,
+) -> tuple[tuple[float, float] | None, str, str]:
+    """Clinician-entered search center (owner request 2026-12-15).
+
+    City/state inputs prefilled from the profile; the clinician may override them when a
+    custom note lacks a location or the trial-relevant town differs. Overrides move the
+    SEARCH CENTER only - the stored profile is never mutated. State accepts full names
+    or postal codes (geo folds via schema.STATE_ALIASES). Returns (center, city, state).
+    """
+    col_city, col_state = st.columns(2)
+    with col_city:
+        city = st.text_input(
+            "Search-center city", key=f"loc_city_{active_key}",
+            value=str(profile.get("location_city") or ""),
+        )
+    with col_state:
+        state = st.text_input(
+            "Search-center state (name or postal)", key=f"loc_state_{active_key}",
+            value=str(profile.get("location_state") or ""),
+        )
+    center = geo.resolve_town_coords(city, state)
+    profile_city = str(profile.get("location_city") or "").strip()
+    profile_state = str(profile.get("location_state") or "").strip()
+    if (city.strip(), state.strip()) != (profile_city, profile_state):
+        st.caption(
+            f"Search center overridden by clinician: {city.strip()}, {state.strip()} "
+            "(the stored profile is unchanged)."
+        )
+    return center, city.strip(), state.strip()
+
+
+def _render_distance_map(analysis: dict, current_radius: float) -> None:
+    """Patient town + trial nearest sites + radius ring at the CURRENT slider value.
+
+    Rendered from persisted analysis only - moving the slider never re-queries anything.
+    Analyses without center coordinates (test fixtures, pre-map runs) say so visibly
+    instead of drawing a misleading empty map.
+    """
+    st.subheader("Distance map")
+    center_lat, center_lon = analysis.get("center_lat"), analysis.get("center_lon")
+    if center_lat is None or center_lon is None or current_radius <= 0:
+        st.caption(
+            "(distance map unavailable - this ranking has no center coordinates to plot)"
+        )
+        return
+    import pydeck as pdk
+
+    ring = geo.circle_polygon(float(center_lat), float(center_lon), float(current_radius))
+    polygon_layer = pdk.Layer(
+        "PolygonLayer",
+        data=[{"polygon": ring}],
+        get_polygon="polygon",
+        filled=True,
+        stroked=True,
+        get_fill_color=[30, 144, 255, 20],
+        get_line_color=[30, 144, 255, 160],
+        line_width_min_pixels=2,
+    )
+    points = [{
+        "name": f"Search center: {analysis.get('center_label', '?')}",
+        "lat": float(center_lat), "lon": float(center_lon), "color": [40, 40, 40],
+    }]
+    for rt in analysis["ranked"]:
+        rlat, rlon = rt.get("nearest_lat"), rt.get("nearest_lon")
+        if rlat is None or rlon is None:
+            continue
+        miles = rt.get("nearest_miles")
+        within = miles is not None and miles <= current_radius
+        points.append({
+            "name": (
+                f"{rt['nct_id']} - {'within' if within else 'beyond'} the "
+                f"{current_radius:g}-mi radius" + (f" (~{miles} mi)" if miles is not None else "")
+            ),
+            "lat": float(rlat), "lon": float(rlon),
+            "color": [34, 139, 34] if within else [200, 30, 30],
+        })
+    scatter = pdk.Layer(
+        "ScatterplotLayer",
+        data=points,
+        get_position="[lon, lat]",
+        get_fill_color="color",
+        get_radius=35000,
+        radius_min_pixels=6,
+        pickable=True,
+    )
+    zoom = (
+        7 if current_radius <= 100 else
+        5.5 if current_radius <= 300 else
+        4 if current_radius <= 800 else
+        3
+    )
+    st.pydeck_chart(
+        pdk.Deck(
+            layers=[polygon_layer, scatter],
+            initial_view_state=pdk.ViewState(
+                latitude=float(center_lat), longitude=float(center_lon), zoom=zoom,
+            ),
+            tooltip={"text": "{name}"},
+        ),
+        width="stretch",
+    )
+
+
 def main() -> None:
     st.set_page_config(
         page_title="closer2home - clinician view", page_icon="🏥", layout="wide"
@@ -108,27 +291,38 @@ def main() -> None:
         "advice, not an eligibility determination."
     )
 
+    # ---------------- demo login gate (owner decision 2026-12-15) ----------------
+    auth = _login_gate()
+    if auth is None:
+        return
+
     vignettes = _load_vignettes()
     if not vignettes:
         st.error("No vignettes found in data/vignettes/ — nothing to demonstrate.")
         return
 
-    # ---------------- view + profile source ----------------
+    # patient logins go straight to their own adjudicated case - no clinician controls,
+    # no access to any other patient's profile or selections
+    if auth["role"] == "patient":
+        vid = str(auth.get("patient_id") or "")
+        entry = vignettes.get(vid)
+        if entry is None:
+            st.error(
+                f"No case file for {vid} in data/vignettes/ — cannot show this patient's data."
+            )
+            return
+        _render_patient_view(entry[1]["gold_profile"], active_key=vid)
+        return
+
+    # ---------------- provider: view + profile source ----------------
     view = st.sidebar.radio("View", ["Clinician", "Patient"], key="view_select")
     source = st.sidebar.radio(
         "Profile source", ["Preset vignette", "Custom note"], key="source_select"
     )
 
-    # keeps belong to one source; switching sources clears them and their widget states
-    if st.session_state.get("kept_for") != source:
-        for key in [k for k in list(st.session_state) if k.startswith("keep_")]:
-            del st.session_state[key]
-        st.session_state["kept_trials"] = []
-        st.session_state["kept_for"] = source
-
     anchors: dict[str, dict] = {}
     profile: dict | None = None
-    profile_source_label = ""
+    active_key = "custom"   # scopes keeps, confirmations and location widgets per patient
     if source == "Preset vignette":
         with st.sidebar:
             st.header("Vignette")
@@ -148,6 +342,7 @@ def main() -> None:
             )
             with st.expander("Source input text (what the gold profile claims to state)"):
                 st.text(data.get("input_text", ""))
+        active_key = vid
         profile = data["gold_profile"]
         anchors = {
             a.get("nct_id"): a for a in data.get("anchor_trials", []) if a.get("nct_id")
@@ -174,22 +369,21 @@ def main() -> None:
         return
 
     if view == "Patient":
-        _render_patient_view(profile)
+        _render_patient_view(profile, active_key=active_key)
         return
 
     problems = _config_problems()
-    center = geo.resolve_town_coords(
-        profile.get("location_city"), profile.get("location_state")
-    )
+    # clinician-entered search center (owner request): overrides move the search only
+    center, o_city, o_state = _location_override(profile, active_key)
     if center is None:
-        city, state = profile.get("location_city"), profile.get("location_state")
-        if not city or not state:
+        if not o_city or not o_state:
             problems.append(
-                "distance search unavailable - the profile states no location (city/state)"
+                "distance search unavailable - no location stated in the profile and none "
+                "entered above (city/state)"
             )
         else:
             problems.append(
-                f"distance search unavailable - {city!r}, {state} is not in the coordinate "
+                f"distance search unavailable - {o_city!r}, {o_state} is not in the coordinate "
                 "table (src/closer2home/geo.py); add it or use a vignette town"
             )
     for problem in problems:
@@ -219,7 +413,7 @@ def main() -> None:
     cols = st.columns(4)
     for i, field in enumerate(sorted(stated)):
         with cols[i % 4]:
-            if st.checkbox(field, key=f"confirm_{field}"):
+            if st.checkbox(field, key=f"confirm_{active_key}_{field}"):
                 confirmed.add(field)
     if not confirmed:
         st.info("No fields confirmed — numeric verdicts will stay uncertain (strict default).")
@@ -245,9 +439,11 @@ def main() -> None:
         _compute_analysis(
             profile, anchors, max_candidates, top_k, confirmed,
             profile_source_label, center, radius_miles,
+            active_key=active_key, center_label=f"{o_city}, {o_state}",
         )
 
-    _render_analysis()
+    _render_analysis(active_key)
+
 
 
 def _custom_note_intake() -> dict | None:
@@ -368,6 +564,7 @@ def _compute_analysis(
     profile: dict, anchors: dict[str, dict], max_candidates: int, top_k: int,
     confirmed: set[str], source_label: str,
     center: tuple[float, float] | None = None, radius_miles: int = 550,
+    active_key: str = "custom", center_label: str | None = None,
 ) -> None:
     """Run the pipeline once per Run click; persist results so rendering is stable
     across reruns and selections survive unrelated widget interactions."""
@@ -446,24 +643,34 @@ def _compute_analysis(
                 ],
             })
 
-        # a fresh ranking run starts with a fresh selection (predictable demo state)
-        for key in [k for k in list(st.session_state) if k.startswith("keep_")]:
+        # a fresh ranking run starts with a fresh selection FOR THIS PATIENT only
+        # (predictable demo state; other patients' keeps are untouched)
+        prefix = f"keep_{active_key}_"
+        for key in [k for k in list(st.session_state) if k.startswith(prefix)]:
             del st.session_state[key]
-        st.session_state["kept_trials"] = []
+        _keeps_store()[active_key] = []
+
+        ranked_entries = []
+        for rt in ranked:
+            row_rt = by_id[rt.nct_id]
+            d = rank.nearest_site_distance(row_rt, lat, lon)
+            site, _site_d = _nearest_site_row(row_rt, lat, lon)
+            ranked_entries.append({
+                "nct_id": rt.nct_id,
+                "title": rt.title,
+                "similarity": rt.similarity,
+                "nearest_miles": round(d) if d is not None else None,
+                "nearest_lat": (site or {}).get("lat"),
+                "nearest_lon": (site or {}).get("lon"),
+            })
+
         st.session_state["last_analysis"] = {
-            "ranked": [
-                {
-                    "nct_id": rt.nct_id,
-                    "title": rt.title,
-                    "similarity": rt.similarity,
-                    "nearest_miles": (
-                        round(d) if (d := rank.nearest_site_distance(by_id[rt.nct_id], lat, lon)) is not None else None
-                    ),
-                }
-                for rt in ranked
-            ],
+            "ranked": ranked_entries,
             "radius_miles": radius_miles,
-            "center_label": f"{profile.get('location_city')}, {profile.get('location_state')}",
+            "center_label": center_label
+            or f"{profile.get('location_city')}, {profile.get('location_state')}",
+            "center_lat": lat,
+            "center_lon": lon,
             "anchors": anchors,
             "labeled": labeled,
             "confirmed": sorted(confirmed),
@@ -474,13 +681,26 @@ def _compute_analysis(
         st.exception(exc)
 
 
-def _render_analysis() -> None:
-    """Render the persisted analysis (if any): ranking, selection workflow, verdicts."""
+def _render_analysis(active_key: str) -> None:
+    """Render the persisted analysis (if any): ranking, live radius feedback, distance
+    map, selection workflow, verdicts. Everything here reads session state - moving a
+    widget never re-queries the network or the store."""
     analysis = st.session_state.get("last_analysis")
     if not analysis:
         return
     ranked = analysis["ranked"]
     anchors = analysis["anchors"]
+
+    run_radius = analysis.get("radius_miles")
+    # the slider widget's live value; falls back to the radius this ranking ran at
+    current_radius = st.session_state.get("radius_slider", run_radius)
+
+    def _beyond(rt: dict) -> bool:
+        miles = rt.get("nearest_miles")
+        return (
+            miles is not None and current_radius is not None
+            and miles > current_radius
+        )
 
     st.subheader("Ranking (Gemini embeddings)")
     display = []
@@ -493,9 +713,29 @@ def _render_analysis() -> None:
             "title": rt["title"][:70],
             "similarity": round(rt["similarity"], 4),
             "nearest_site_miles": nearest if nearest is not None else "—",
+            "vs_current_radius": ("⚠ beyond current radius" if _beyond(rt) else ""),
             "answer_key_expectation": anchor_info.get("expected_status", "—"),
         })
     st.dataframe(display, width="stretch", hide_index=True)
+
+    # ---------------- live slider feedback (owner request: no re-run to see the effect) ----
+    if run_radius is not None and current_radius is not None and current_radius != run_radius:
+        if current_radius < run_radius:
+            st.warning(
+                f"Slider narrowed to {current_radius:g} mi since this ranking ran at "
+                f"{run_radius:g} mi. Trials beyond the current radius are marked above, "
+                "cannot be kept, and would drop out on a re-run."
+            )
+        else:
+            st.info(
+                f"Slider widened to {current_radius:g} mi (this ranking ran at "
+                f"{run_radius:g} mi). Re-rank to include trials farther than the run radius."
+            )
+
+    # ---------------- distance map (persisted analysis; the slider only moves the ring) ----
+    _render_distance_map(
+        analysis, float(current_radius) if current_radius is not None else 0.0
+    )
 
     # ---------------- selection workflow (owner direction: keep up to three) ----------
     st.subheader(f"Select trials to keep (up to {MAX_KEPT})")
@@ -503,7 +743,8 @@ def _render_analysis() -> None:
         "Selections reset on each new ranking run. The patient view will show these keeps, "
         "or an honest no-match message."
     )
-    kept = st.session_state.setdefault("kept_trials", [])
+    keeps = _keeps_store()
+    kept = keeps.setdefault(active_key, [])
     kept_ids = {k["nct_id"] for k in kept}
     at_cap = len(kept) >= MAX_KEPT
 
@@ -512,32 +753,34 @@ def _render_analysis() -> None:
         st.caption("(no candidates to select)")
     for rt in selectable:
         already = rt["nct_id"] in kept_ids
-        disabled = (not already) and at_cap
+        beyond = _beyond(rt)
+        # a keep made under an earlier, wider radius stays visible; new keeps beyond the
+        # CURRENT slider value are blocked until the clinician re-ranks
+        disabled = ((not already) and at_cap) or beyond
         cbox, ctext = st.columns([1, 12])
         with cbox:
             checked = st.checkbox(
-                "keep", value=already, key=f"keep_{rt['nct_id']}",
+                "keep", value=already, key=f"keep_{active_key}_{rt['nct_id']}",
                 disabled=disabled, label_visibility="collapsed",
             )
         with ctext:
             expectation = (anchors.get(rt["nct_id"]) or {}).get("expected_status", "—")
             suffix = f" · answer key: {expectation}" if expectation != "—" else ""
+            beyond_note = " · ⚠ beyond current radius" if beyond and not already else ""
             st.markdown(
                 f"**{rt['nct_id']}** · similarity {rt['similarity']:.4f} · "
-                f"{rt['title'][:70]}{suffix}"
+                f"{rt['title'][:70]}{suffix}{beyond_note}"
             )
         if already and not checked:
             # unchecking is the only removal path - no separate button, so widget state
             # and the kept list can never desynchronize
-            st.session_state["kept_trials"] = [
-                k for k in kept if k["nct_id"] != rt["nct_id"]
-            ]
-            kept = st.session_state["kept_trials"]
+            keeps[active_key] = [k for k in kept if k["nct_id"] != rt["nct_id"]]
+            kept = keeps[active_key]
             kept_ids = {k["nct_id"] for k in kept}
         elif checked and not already and len(kept) < MAX_KEPT:
             kept.append({"nct_id": rt["nct_id"], "title": rt["title"]})
 
-    current_kept = st.session_state.get("kept_trials", [])
+    current_kept = keeps.get(active_key, [])
     st.markdown(f"**Kept trials ({len(current_kept)}/{MAX_KEPT})**")
     if not current_kept:
         st.caption("(none selected yet - check up to three rows above)")
@@ -599,7 +842,7 @@ def _patient_config_problems() -> list[str]:
     return problems
 
 
-def _render_patient_view(profile: dict) -> None:
+def _render_patient_view(profile: dict, active_key: str) -> None:
     """Patient side of the same session (owner P4 direction): kept trials or an honest
     empty state, on-demand plain-language explanations, and gated typed/spoken questions.
 
@@ -608,7 +851,8 @@ def _render_patient_view(profile: dict) -> None:
     coordinate-bearing site (rank.py/store.py, tested since Phase 3a).
     """
     st.subheader("Patient view — synthetic demonstration")
-    kept = st.session_state.get("kept_trials", [])
+    # per-patient keeps: a patient login only ever sees the case it is signed into
+    kept = _keeps_store().get(active_key, [])
 
     if not kept:
         st.markdown(
@@ -633,7 +877,9 @@ def _render_patient_view(profile: dict) -> None:
     ready = not problems
 
     stated = stated_fields(profile)
-    confirmed = {f for f in stated if st.session_state.get(f"confirm_{f}")}
+    confirmed = {
+        f for f in stated if st.session_state.get(f"confirm_{active_key}_{f}")
+    }
     st.caption(
         "Verdicts use this session's clinician confirmations: "
         + (
@@ -647,7 +893,8 @@ def _render_patient_view(profile: dict) -> None:
         nct_id, title = k["nct_id"], k["title"]
         st.markdown(f"### {nct_id} · {title[:90]}")
         if st.button(
-            f"Explain this trial ({nct_id})", key=f"explain_{nct_id}", disabled=not ready
+            f"Explain this trial ({nct_id})",
+            key=f"explain_{active_key}_{nct_id}", disabled=not ready,
         ):
             _explain_kept_trial(k, profile, confirmed)
 

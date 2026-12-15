@@ -285,6 +285,21 @@ with the December 14 planning sessions.
     message and disable the run path; anchors beyond the selected radius are reported via st.info,
     never smuggled past the filter (`_anchor_visibility`, unit-locked).
 
+17. Phase 5 optimization batch (December 15, owner request "lets start here before making other changes"):
+    four features shipped together. (a) Demo login gate (`src/closer2home/auth.py`): PROVIDER/Provider1 and
+    PATIENT01..10/Patient1..10 mapped to adjudicated cases C2H-01..10; DEMO-GRADE ONLY - hardcoded synthetic
+    credentials, no hashing or rate limiting, disclosed as such on the login screen itself; logout wipes ALL
+    session state (cross-patient leakage lock in tests); provider keeps the Clinician|Patient view radio,
+    patient logins go straight to their own case with zero clinician controls. (b) Clinician location override:
+    search-center city/state inputs prefilled from the profile (full state names accepted via schema.STATE_ALIASES
+    folding); overrides move the SEARCH CENTER only and never mutate the stored profile; a visible note appears
+    when they differ. (c) Live slider feedback with zero network: narrowing marks beyond-radius trials ("beyond
+    current radius"), blocks new keeps past it, and warns honestly; widening prompts a re-rank - all rendered from
+    persisted analysis, no re-querying. (d) Distance map via st.pydeck_chart (pydeck 0.9.4, an existing streamlit
+    dependency): town marker, trial nearest sites colored in/out of the current radius, and a radius ring at the
+    slider value (`geo.circle_polygon`, geodesic approximation, test-locked). Per-patient keeps/confirmations are
+    scoped by vignette id ("custom" for notes), which also fixed a latent cross-patient widget-state leak.
+
 **Open:**
 - Custom domain for the portfolio site: yes/no, and name.
 - Repo visibility flip date: repo is designed public-safe (reference docs and secrets are
