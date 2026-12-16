@@ -1,0 +1,12 @@
+# closer2home brand theme - LIGHT base (first paint before any script runs).
+# Dark mode is applied at runtime by src/closer2home/theme.py via CSS-variable
+# overrides, toggled in the sidebar. Palette = Closer2Home-brand-guide.pdf "Core
+# palette" (authoritative): Deep navy #102A43, Salmon #E98978, Sea glass #69AAA1,
+# Cool white #F5F7F8, Mist gray #E8EEF2, Slate #526779.
+
+[theme]
+base = "light"
+primaryColor = "#102A43"
+backgroundColor = "#F5F7F8"
+secondaryBackgroundColor = "#E8EEF2"
+textColor = "#102A43"

@@ -150,7 +150,8 @@ def test_persisted_results_survive_unrelated_interaction():
     # branch, so ANY other widget interaction wiped them. Persistence must survive that.
     at = _app_with_fake_analysis()
     assert not at.exception
-    assert len(at.dataframe) >= 1                       # ranking table from persisted state
+    tables = " ".join(str(m.value) for m in at.markdown)
+    assert "c2h-table" in tables                        # brand display table from persisted state
     keep_boxes = [c for c in at.checkbox if c.key.startswith("keep_")]
     assert len(keep_boxes) == 5                         # selection UI rendered
 

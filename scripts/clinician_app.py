@@ -40,14 +40,16 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-if str(REPO / "src") not in sys.path:
-    # streamlit run executes this file directly; make the src layout importable even
-    # when the package is not installed into the running interpreter.
-    sys.path.insert(0, str(REPO / "src"))
+for _p in (REPO / "src", REPO / "components"):
+    if str(_p) not in sys.path:
+        # streamlit run executes this file directly; make the src layout and the local
+        # custom-component package importable even when not installed into the interpreter.
+        sys.path.insert(0, str(_p))
 
 import streamlit as st
 
-from closer2home import auth as demoauth
+from closer2home import auth as demoauth, motif
+from closer2home import theme
 from closer2home import embeddings, geo, intake, llm, qa, rank, speech, store
 from closer2home.explain import explain_match
 from closer2home.labeling import label_trial, stated_fields, summarize_findings
@@ -125,6 +127,11 @@ def _login_gate() -> dict | None:
                 _logout()
         return auth
 
+    # molecular motif hero (owner-approved): decorative field in the active palette;
+    # reduced-motion renders a static frame. Sits above the form, never behind controls.
+    import streamlit.components.v1 as _components_v1
+
+    _components_v1.html(motif.login_hero_html(theme.current_mode()), height=240)
     st.subheader("Demo sign-in")
     st.info(
         "Demonstration logins only - hardcoded synthetic credentials, no hashing and no "
@@ -232,13 +239,13 @@ def _render_distance_map(analysis: dict, current_radius: float) -> None:
         get_polygon="polygon",
         filled=True,
         stroked=True,
-        get_fill_color=[30, 144, 255, 20],
-        get_line_color=[30, 144, 255, 160],
+        get_fill_color=[105, 170, 161, 26],   # brand-guide sea glass ring (#69AAA1)
+        get_line_color=[105, 170, 161, 170],
         line_width_min_pixels=2,
     )
     points = [{
         "name": f"Search center: {analysis.get('center_label', '?')}",
-        "lat": float(center_lat), "lon": float(center_lon), "color": [40, 40, 40],
+        "lat": float(center_lat), "lon": float(center_lon), "color": [233, 137, 120],
     }]
     for rt in analysis["ranked"]:
         rlat, rlon = rt.get("nearest_lat"), rt.get("nearest_lon")
@@ -281,11 +288,42 @@ def _render_distance_map(analysis: dict, current_radius: float) -> None:
     )
 
 
+def _brand_header() -> None:
+    """Render the branded header bar (React custom component).
+
+    Owns the Light/Dark toggle: the component sends the chosen mode back through its
+    value channel, which we store in session_state for theme.apply_theme to read. In
+    headless test contexts (no JS) the component returns None and the stored/default
+    mode simply persists - no silent behavior change, just no toggle available.
+    """
+    from c2h_brand_header import brand_header
+
+    mode = st.session_state.get("theme_mode", "Light")
+    t = theme.MODES[mode]
+    value = brand_header(
+        mode=mode,
+        emblem_url=f"/app/static/Closer2Home-emblem-{'dark' if mode == 'Dark' else 'light'}.png",
+        tagline="Local connections. Clearer choices. Better-informed care.",
+        tokens={
+            "bg": t["background"], "panel": t["secondary_background"], "ink": t["text"],
+            "muted": t["muted"], "accent": t["accent"], "rule": t["rule"],
+        },
+        key="c2h_brand_header",
+    )
+    if isinstance(value, str) and value in theme.MODES:
+        st.session_state["theme_mode"] = value
+
+
 def main() -> None:
     st.set_page_config(
-        page_title="closer2home - clinician view", page_icon="🏥", layout="wide"
+        page_title="closer2home - clinician view",
+        page_icon=str(theme.BRAND_DIR / "Closer2Home-favicon-512.png"),
+        layout="wide",
     )
-    st.title("closer2home — clinician view")
+    # branded bar (emblem + tagline + Light/Dark toggle) then CSS injection, before any
+    # content renders, so the login screen and every later view paint in mode from frame one
+    _brand_header()
+    theme.apply_theme()
     st.caption(
         "Phase 5 demonstration on synthetic data. Prescreening aid only — not medical "
         "advice, not an eligibility determination."
@@ -402,7 +440,7 @@ def main() -> None:
         else:
             shown = str(value)
         rows.append({"field": field, "value": shown, "stated": "yes" if field in stated else "no"})
-    st.dataframe(rows, width="stretch", hide_index=True)
+    theme.render_display_table(rows)
 
     st.markdown(
         "**Clinician confirmation** — v1 verdicts consume confirmations only for the "
@@ -716,7 +754,7 @@ def _render_analysis(active_key: str) -> None:
             "vs_current_radius": ("⚠ beyond current radius" if _beyond(rt) else ""),
             "answer_key_expectation": anchor_info.get("expected_status", "—"),
         })
-    st.dataframe(display, width="stretch", hide_index=True)
+    theme.render_display_table(display)
 
     # ---------------- live slider feedback (owner request: no re-run to see the effect) ----
     if run_radius is not None and current_radius is not None and current_radius != run_radius:
@@ -804,7 +842,7 @@ def _render_analysis(active_key: str) -> None:
             {"verdict": fd["status"], "criterion": fd["criterion_id"][:90], "reason": fd["reason"][:120]}
             for fd in item["findings"]
         ]
-        st.dataframe(verdict_rows, width="stretch", hide_index=True)
+        theme.render_display_table(verdict_rows)
         counts = {"met": 0, "not_met": 0, "uncertain": 0}
         for fd in item["findings"]:
             counts[fd["status"]] = counts.get(fd["status"], 0) + 1
@@ -975,7 +1013,7 @@ def _explain_kept_trial(kept_entry: dict, profile: dict, confirmed: set[str]) ->
                 {"verdict": fd.status, "criterion": fd.criterion_id[:90], "reason": fd.reason[:120]}
                 for fd in findings
             ]
-            st.dataframe(verdict_rows, width="stretch", hide_index=True)
+            theme.render_display_table(verdict_rows)
     except Exception as exc:
         st.error(f"Explanation failed: {exc}")
 

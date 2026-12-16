@@ -18,6 +18,8 @@ htmlcov/
 # macOS
 .DS_Store
 
+node_modules/
+
 # Editors
 .vscode/
 .idea/
@@ -33,3 +35,7 @@ data/store/
 .ruff_cache/
 dist/
 build/
+
+# Custom component frontend builds ARE committed (deps above stay out); this negation
+# must come after the generic build/ rule - git resolves to the last match.
+!components/*/frontend/build/
