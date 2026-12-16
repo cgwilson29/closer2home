@@ -311,6 +311,26 @@ def test_patient_view_renders_distance_map_above_kept_trials():
 
 
 
+
+def test_initial_theme_mode_maps_query_values():
+    # ?theme= deep-link seeding (also lets headless Chrome render dark for verification);
+    # AppTest exposes no query_params API, so the mapping is locked as a pure function
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "clinician_app_theme_seed_test",
+        Path(__file__).resolve().parents[1] / "scripts" / "clinician_app.py",
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    assert mod._initial_theme_mode("dark") == "Dark"
+    assert mod._initial_theme_mode("LIGHT") == "Light"
+    assert mod._initial_theme_mode(None) is None
+    assert mod._initial_theme_mode("chartreuse") is None   # unknown seeds nothing
+
+
+
 def test_build_stamp_visible_on_login_screen_sidebar():
     # owner could not see the stamp when it lived only in the post-ranking footer caption;
     # it must render on every screen including logged-out (deploy-freshness check)

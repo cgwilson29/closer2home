@@ -270,7 +270,7 @@ LIVE_MAX_STUDIES = 400        # cold-start budget on Community Cloud; anchors fe
 USE_REACT_HEADER = os.environ.get("CLOSER2HOME_REACT_HEADER", "0") == "1"
 # Visible build stamp: deployed environments can lag or cache; the footer caption lets
 # owner confirm which code a running instance actually serves (owner-reported Dec 16).
-APP_BUILD = "2026-12-16g"
+APP_BUILD = "2026-12-16h"
 
 
 def _anchor_nct_ids(vignettes: dict) -> list[str]:
@@ -382,6 +382,12 @@ def _brand_header() -> None:
     _render_native_header()
 
 
+
+def _initial_theme_mode(query_value) -> str | None:
+    """Map a ?theme= query value to a mode name; unknown/absent values seed nothing."""
+    return {"dark": "Dark", "light": "Light"}.get(str(query_value or "").lower())
+
+
 def _on_theme_toggle() -> None:
     """Widget callback: commit the toggle state to theme_mode BEFORE any rendering.
 
@@ -442,6 +448,13 @@ def main() -> None:
         page_icon=str(theme.BRAND_DIR / "Closer2Home-favicon-512.png"),
         layout="wide",
     )
+    # Deep-linkable theme (owner/test enabler, Dec 16): ?theme=dark|light seeds the initial
+    # mode BEFORE any rendering reads it - placing this after the auth gate meant logged-out
+    # pages never seeded and an existing session value blocked re-seeding forever.
+    if "theme_mode" not in st.session_state:
+        seeded = _initial_theme_mode(st.query_params.get("theme"))
+        if seeded:
+            st.session_state["theme_mode"] = seeded
     # branded bar (emblem + tagline + Light/Dark toggle) then CSS injection, before any
     # content renders, so the login screen and every later view paint in mode from frame one
     _brand_header()
