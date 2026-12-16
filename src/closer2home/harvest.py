@@ -101,6 +101,35 @@ def parse_study(study: dict, retrieved_on: str) -> dict | None:
     }
 
 
+
+def harvest_by_ids(
+    conn,
+    nct_ids: list[str],
+    *,
+    fetch: Callable[[dict], dict] = fetch_page,
+    retrieved_on: str | None = None,
+) -> dict:
+    """Upsert specific NCT ids straight from the API (query.id per id).
+
+    Live refreshes cap their walk for cold-start budget; adjudicated vignette anchors must
+    never depend on that walk happening to include them, so the app calls this after the
+    base harvest. Ids the API does not return are reported in "missing", never swallowed.
+    """
+    retrieved_on = retrieved_on or datetime.now(timezone.utc).isoformat(timespec="seconds")
+    stored = 0
+    missing: list[str] = []
+    for nid in nct_ids:
+        data = fetch({"query.id": nid, "pageSize": 1})
+        studies = data.get("studies") or []
+        trial = parse_study(studies[0], retrieved_on) if studies else None
+        if trial is None:
+            missing.append(nid)
+            continue
+        store.upsert_trial(conn, trial)
+        stored += 1
+    conn.commit()
+    return {"stored": stored, "missing": missing, "retrieved_on": retrieved_on}
+
 def harvest(
     conn,
     *,

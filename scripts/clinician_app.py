@@ -36,6 +36,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import math
+import os
 import sqlite3
 import sys
 import time
@@ -51,7 +52,7 @@ for _p in (REPO / "src", REPO / "components"):
 
 import streamlit as st
 
-from closer2home import auth as demoauth, maps, motif
+from closer2home import auth as demoauth, cloud, harvest, maps, motif
 from closer2home import theme
 from closer2home import embeddings, geo, intake, llm, qa, rank, speech, store
 from closer2home.explain import explain_match
@@ -89,7 +90,11 @@ def _load_vignettes() -> dict[str, tuple[Path, dict]]:
 
 
 def _config_problems() -> list[str]:
-    """Probe every external dependency up front; report visibly, never silently."""
+    """Probe every external dependency up front; report visibly, never silently.
+
+    The trial store is handled by _ensure_trial_store before this runs (live refresh or
+    offline snapshot), so it is not re-checked here.
+    """
     problems: list[str] = []
     try:
         _embedder()
@@ -99,8 +104,6 @@ def _config_problems() -> list[str]:
         _chat_settings()
     except Exception as exc:
         problems.append(f"criterion labeling unavailable - {exc}")
-    if not STORE_PATH.exists():
-        problems.append("trial store missing - run scripts/harvest.py first")
     return problems
 
 
@@ -257,6 +260,62 @@ def _render_distance_map(analysis: dict, current_radius: float) -> None:
 
 
 
+LIVE_STORE_TTL_MINUTES = 15   # CT.gov freshness window for the live refresh layer
+LIVE_MAX_STUDIES = 400        # cold-start budget on Community Cloud; anchors fetched by id
+
+
+def _anchor_nct_ids(vignettes: dict) -> list[str]:
+    """Adjudicated anchor NCT ids across all vignettes (live-refresh guarantee set)."""
+    ids: list[str] = []
+    for _path, data in vignettes.items():
+        for a in data.get("anchor_trials", []) or []:
+            if a.get("nct_id"):
+                ids.append(a["nct_id"])
+    return sorted(set(ids))
+
+
+def _ensure_trial_store(vignettes: dict) -> str | None:
+    """Make the trial store available; return an error message when it cannot be.
+
+    Community Cloud default (owner spec Dec 16): refresh from ClinicalTrials.gov whenever
+    the store is missing or older than LIVE_STORE_TTL_MINUTES, then upsert every adjudicated
+    anchor by id so vignette expectations never depend on the capped walk including them.
+    Set CLOSER2HOME_LIVE_STORE=0 for offline local snapshots (no network at all). A failed
+    refresh with an existing store continues on it but says so loudly; a failed refresh
+    with no store disables everything visibly.
+    """
+    if os.environ.get("CLOSER2HOME_LIVE_STORE", "1") == "0":
+        return None if STORE_PATH.exists() else "trial store missing - run scripts/harvest.py first"
+    if not cloud.store_needs_refresh(STORE_PATH, LIVE_STORE_TTL_MINUTES):
+        return None
+    try:
+        conn = store.connect(str(STORE_PATH))
+        summary = harvest.harvest(
+            conn, query={"query.term": "cancer"}, max_studies=LIVE_MAX_STUDIES
+        )
+        ids = _anchor_nct_ids(vignettes)
+        anchor_res = harvest.harvest_by_ids(conn, ids) if ids else {"stored": 0, "missing": []}
+        st.session_state["store_refresh_note"] = (
+            f"Trial data refreshed from ClinicalTrials.gov at {summary['retrieved_on']} UTC - "
+            f"{summary['stored']} studies stored; adjudicated anchors upserted by id: "
+            f"{anchor_res['stored']}/{len(ids)}."
+        )
+        if anchor_res["missing"]:
+            st.warning(
+                f"Anchor trial(s) {anchor_res['missing']} were not returned by the API and are "
+                "not in the store - vignette expectations for them cannot be checked this run."
+            )
+        return None
+    except Exception as exc:  # fail loud; stale-but-present store continues with disclosure
+        if STORE_PATH.exists():
+            st.error(
+                f"Live trial refresh failed ({exc}); continuing on the existing local snapshot - "
+                "treat rankings/distances as of its last write."
+            )
+            return None
+        return f"trial store unavailable and live refresh failed - {exc}"
+
+
 def _brand_header() -> None:
     """Render the branded header bar (React custom component).
 
@@ -303,10 +362,25 @@ def main() -> None:
     if auth is None:
         return
 
+    # Community Cloud has no .env file: bridge st.secrets into the environment the
+    # library loaders already read first (existing env entries always win).
+    try:
+        cloud.apply_secrets(dict(st.secrets))
+    except Exception:
+        pass  # no secrets file locally - the .env path is unchanged
+
     vignettes = _load_vignettes()
     if not vignettes:
         st.error("No vignettes found in data/vignettes/ — nothing to demonstrate.")
         return
+
+    store_problem = _ensure_trial_store(vignettes)
+    if store_problem:
+        st.error(store_problem)
+        return
+    note = st.session_state.get("store_refresh_note")
+    if note:
+        st.caption(note)
 
     # patient logins go straight to their own adjudicated case - no clinician controls,
     # no access to any other patient's profile or selections
@@ -872,14 +946,12 @@ def _render_analysis(active_key: str) -> None:
 
 
 def _patient_config_problems() -> list[str]:
-    """The patient view needs the chat model and the store - not embeddings."""
+    """The patient view needs the chat model - not embeddings; the store is ensured in main."""
     problems: list[str] = []
     try:
         _chat_settings()
     except Exception as exc:
         problems.append(f"answers/explanations unavailable - {exc}")
-    if not STORE_PATH.exists():
-        problems.append("trial store missing - run scripts/harvest.py first")
     return problems
 
 

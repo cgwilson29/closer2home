@@ -310,6 +310,20 @@ with the December 14 planning sessions.
     grounded answers keep their citation caption. Residual risk stated plainly: model medical knowledge can be
     wrong or outdated - mitigations are scope limits + guard + disclosure, never zero hallucination risk.
 
+19. Community Cloud deploy readiness (December 16, owner goal: live app on Streamlit reaching
+    ClinicalTrials.gov up to the minute): runtime deps moved from the `app` extra into main
+    `[project.dependencies]` because SCC syncs with uv and does not guarantee extras; uv.lock
+    regenerated. Secrets bridge (`cloud.apply_secrets`) copies st.secrets into os.environ for
+    keys not already set - llm/embeddings/speech all read environ first, so zero library changes.
+    Live trial store (`_ensure_trial_store`): refresh from the CT.gov v2 API when the sqlite is
+    missing or older than LIVE_STORE_TTL_MINUTES=15 (file-mtime freshness, disclosed in a caption),
+    capped at LIVE_MAX_STUDIES=400 for cold-start budget, then `harvest.harvest_by_ids` upserts every
+    adjudicated anchor by id so vignette expectations never depend on the capped walk; API misses are
+    reported as warnings, never swallowed. CLOSER2HOME_LIVE_STORE=0 forces offline snapshots (tests use
+    it via an autouse conftest fixture). A failed refresh with an existing store continues on it with a
+    loud error + staleness disclosure; no store and no refresh disables everything visibly. Verified
+    end-to-end against the live API on 2026-12-16 (5-study walk + anchor upsert by id).
+
 **Open:**
 - Custom domain for the portfolio site: yes/no, and name.
 - Repo visibility flip date: repo is designed public-safe (reference docs and secrets are

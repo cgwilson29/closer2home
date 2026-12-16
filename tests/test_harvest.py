@@ -156,3 +156,23 @@ def test_fetch_page_builds_public_api_url():
     qs = urllib.parse.parse_qs(parsed.query)
     assert qs["query.term"] == ["cancer"]
     assert "closer2home" in captured["ua"]
+
+
+def test_harvest_by_ids_upserts_and_reports_missing():
+    # live-refresh anchor guarantee: ids fetched straight from the API, misses reported
+    conn = store.connect(":memory:")
+    served = {"NCT07229339": study("NCT07229339", title="Zipalertinib Trial")}
+
+    def fake(params):
+        assert params["query.id"] in served or True
+        nid = params["query.id"]
+        return {"studies": [served[nid]]} if nid in served else {"studies": []}
+
+    summary = harvest.harvest_by_ids(
+        conn, ["NCT07229339", "NCT00000000"], fetch=fake,
+        retrieved_on="2026-12-16T00:00:00+00:00",
+    )
+    assert summary["stored"] == 1
+    assert summary["missing"] == ["NCT00000000"]     # misses are reported, never swallowed
+    row = conn.execute("SELECT title FROM trials WHERE nct_id='NCT07229339'").fetchone()
+    assert row["title"] == "Zipalertinib Trial"

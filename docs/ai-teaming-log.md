@@ -613,3 +613,22 @@ through validation tests and re-adjudication. Awaiting owner choice before imple
 - **Tests:** test_qa.py +8 (pre-network refusal with zero client calls, scope pass-through, prompt rules,
   clean first try, one-correction path, surviving-violation raise, bounded rewrite count, disclosure string);
   AppTest lock for the scoped default-off checkbox. Full suite green at commit time.
+
+## 2026-12-16 — Community Cloud deploy readiness: secrets bridge, live CT.gov store, dep manifest
+
+- **Owner goal:** a live Streamlit Community Cloud app reaching ClinicalTrials.gov up to the minute,
+  tunable after deployment. Feasibility verified against current docs first: private repos ARE supported
+  (read-only deploy key; repo-admin permission required), secrets paste into Advanced settings and read
+  via st.secrets, dependency file priority is uv.lock > ... > requirements.txt.
+- **Dependency decision:** runtime deps moved from the `app` extra to main `[project.dependencies]`.
+  SCC's uv sync does not guarantee optional extras; an extra would deploy an app missing streamlit/
+  pypdf/docx/folium. Library core still imports stdlib-only (tests' importorskip guards unchanged).
+- **Secrets bridge:** cloud.apply_secrets copies st.secrets into os.environ for keys not already set
+  (existing env wins; blanks skipped); llm/embeddings/speech already read environ first, so no library
+  loader changed. Pure + unit-tested with explicit environ dicts.
+- **Live store layer:** _ensure_trial_store refreshes from the CT.gov v2 API when missing/stale
+  (15-min TTL via file mtime), capped at 400 studies for cold start, then harvest_by_ids upserts every
+  adjudicated anchor by id - misses reported as warnings. Offline opt-out env var; autouse conftest
+  fixture keeps the whole suite off-network. Stale-continuation and no-store paths both fail loud.
+- **Verification:** live API proof run (5-study walk, anchor NCT07229339 upserted by id with true title);
+  suite green at commit time; headless launch re-checked offline.

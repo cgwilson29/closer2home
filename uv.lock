@@ -213,9 +213,7 @@ wheels = [
 name = "closer2home"
 version = "0.1.0"
 source = { editable = "." }
-
-[package.optional-dependencies]
-app = [
+dependencies = [
     { name = "folium" },
     { name = "pypdf" },
     { name = "python-docx" },
@@ -224,30 +222,19 @@ app = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "folium" },
-    { name = "pypdf" },
     { name = "pytest" },
-    { name = "python-docx" },
-    { name = "streamlit" },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "folium", marker = "extra == 'app'", specifier = ">=0.19" },
-    { name = "pypdf", marker = "extra == 'app'", specifier = ">=5.0" },
-    { name = "python-docx", marker = "extra == 'app'", specifier = ">=1.1" },
-    { name = "streamlit", marker = "extra == 'app'", specifier = ">=1.40" },
-]
-provides-extras = ["app"]
-
-[package.metadata.requires-dev]
-dev = [
     { name = "folium", specifier = ">=0.19" },
     { name = "pypdf", specifier = ">=5.0" },
-    { name = "pytest", specifier = ">=8.0" },
     { name = "python-docx", specifier = ">=1.1" },
-    { name = "streamlit", specifier = ">=1.40" },
+    { name = "streamlit", specifier = ">=1.68" },
 ]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=8.0" }]
 
 [[package]]
 name = "colorama"

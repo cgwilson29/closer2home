@@ -4,15 +4,19 @@ version = "0.1.0"
 description = "Prescreening assistant for community oncology trial matching (solo portfolio rebuild)"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = []
-
-# The library core stays stdlib-only by design; the clinician view (Phase 3c) is an
-# optional extra so package installs don't pull a UI framework they never use.
-[project.optional-dependencies]
-app = ["streamlit>=1.40", "pypdf>=5.0", "python-docx>=1.1", "folium>=0.19"]
+# Runtime deps live in main dependencies (not an extra): Streamlit Community Cloud syncs
+# with uv and does not guarantee optional extras, so an extra would deploy an app missing
+# streamlit/pypdf/docx/folium. The library core still imports stdlib-only - these packages
+# are only imported by the app layer and its tests' importorskip guards.
+dependencies = [
+    "streamlit>=1.68",
+    "pypdf>=5.0",
+    "python-docx>=1.1",
+    "folium>=0.19",
+]
 
 [dependency-groups]
-dev = ["pytest>=8.0", "streamlit>=1.40", "pypdf>=5.0", "python-docx>=1.1", "folium>=0.19"]
+dev = ["pytest>=8.0"]
 
 [build-system]
 requires = ["hatchling"]
