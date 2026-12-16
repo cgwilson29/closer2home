@@ -9,7 +9,11 @@ requires-python = ">=3.12"
 # streamlit/pypdf/docx/folium. The library core still imports stdlib-only - these packages
 # are only imported by the app layer and its tests' importorskip guards.
 dependencies = [
-    "streamlit>=1.68",
+    # Pinned to the exact version this project is tested against (local venv, CI,
+    # and scripts/render_check.py real-browser verification all run 1.68.0). SCC
+    # resolving a newer streamlit caused untested behavior drift during the Dec 16
+    # dark-mode saga; deploy what we verify.
+    "streamlit==1.68.0",
     "pypdf>=5.0",
     "python-docx>=1.1",
     "folium>=0.19",

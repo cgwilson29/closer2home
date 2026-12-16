@@ -230,7 +230,7 @@ requires-dist = [
     { name = "folium", specifier = ">=0.19" },
     { name = "pypdf", specifier = ">=5.0" },
     { name = "python-docx", specifier = ">=1.1" },
-    { name = "streamlit", specifier = ">=1.68" },
+    { name = "streamlit", specifier = "==1.68.0" },
 ]
 
 [package.metadata.requires-dev]

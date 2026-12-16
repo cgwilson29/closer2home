@@ -270,7 +270,7 @@ LIVE_MAX_STUDIES = 400        # cold-start budget on Community Cloud; anchors fe
 USE_REACT_HEADER = os.environ.get("CLOSER2HOME_REACT_HEADER", "0") == "1"
 # Visible build stamp: deployed environments can lag or cache; the footer caption lets
 # owner confirm which code a running instance actually serves (owner-reported Dec 16).
-APP_BUILD = "2026-12-16h"
+APP_BUILD = "2026-12-16i"
 
 
 def _anchor_nct_ids(vignettes: dict) -> list[str]:
