@@ -126,11 +126,13 @@ section.main, section[data-testid="stMain"], .stApp, .stMain, .block-container,
 [data-testid="stMainBlockContainer"], [data-testid="stLayoutWrapper"] {{
   background-color: {t['background']} !important;
 }}
-/* Duplicate-specificity insurance: doubled simple selectors outrank any single-attribute
-   framework rule even in an !important war (SCC shell version drift, owner Dec 16). */
-html.html, body.body {{ background-color: {t['background']} !important; }}
-[data-testid="stApp"][data-testid="stApp"],
-[data-testid="stMain"][data-testid="stMain"] {{
+/* Specificity escalation, not just importance: owner's DevTools probe (Dec 16) showed body
+   and stApp computing to the LIGHT token while :root carried dark ones - two theme sheets
+   coexist in the deployed DOM and order/specificity decides. Tripled simple selectors beat
+   any plausible single/double-attribute or element rule regardless of sheet order. */
+html.html.html, body.body.body {{ background-color: {t['background']} !important; }}
+[data-testid="stApp"][data-testid="stApp"][data-testid="stApp"],
+[data-testid="stMain"][data-testid="stMain"][data-testid="stMain"] {{
   background-color: {t['background']} !important;
 }}
 [data-testid="stHeader"] {{ background-color: {t['background']}; }}
