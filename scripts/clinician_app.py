@@ -288,8 +288,18 @@ def _ensure_trial_store(vignettes: dict) -> str | None:
     with no store disables everything visibly.
     """
     if os.environ.get("CLOSER2HOME_LIVE_STORE", "1") == "0":
+        st.session_state["store_note"] = (
+            "Offline mode (CLOSER2HOME_LIVE_STORE=0): using the local snapshot as-is."
+        )
         return None if STORE_PATH.exists() else "trial store missing - run scripts/harvest.py first"
     if not cloud.store_needs_refresh(STORE_PATH, LIVE_STORE_TTL_MINUTES):
+        mtime = datetime.fromtimestamp(
+            STORE_PATH.stat().st_mtime, tz=timezone.utc
+        ).isoformat(timespec="seconds")
+        st.session_state["store_note"] = (
+            f"Using existing trial store (last write {mtime}); live refresh TTL "
+            f"{LIVE_STORE_TTL_MINUTES} min."
+        )
         return None
     try:
         # fresh containers (Community Cloud) ship without data/store; sqlite cannot create
@@ -306,6 +316,10 @@ def _ensure_trial_store(vignettes: dict) -> str | None:
             f"Trial data refreshed from ClinicalTrials.gov at {summary['retrieved_on']} UTC - "
             f"{summary['stored']} studies stored; adjudicated anchors upserted by id: "
             f"{anchor_res['stored']}/{len(ids)}."
+        )
+        st.session_state["anchor_fetch_summary"] = (
+            f"live refresh at {summary['retrieved_on']}: anchors {anchor_res['stored']}/{len(ids)}, "
+            f"missing={anchor_res['missing'] or 'none'}"
         )
         if anchor_res["missing"]:
             st.warning(
@@ -331,35 +345,54 @@ def _ensure_trial_store(vignettes: dict) -> str | None:
         return f"trial store unavailable and live refresh failed - {exc}"
 
 
+USE_REACT_HEADER = os.environ.get("CLOSER2HOME_REACT_HEADER", "0") == "1"
+
+
 def _brand_header() -> None:
-    """Render the branded header bar (React custom component).
+    """Render the branded header bar and own the Light/Dark toggle.
 
-    Owns the Light/Dark toggle when it loads: the component sends the chosen mode back
-    through its value channel, which we store in session_state for theme.apply_theme to
-    read. In headless test contexts (no JS) the component returns None and the stored/
-    default mode simply persists - no silent behavior change, just no toggle available.
-
-    Deployed environments occasionally fail to fetch custom-component assets (a known
-    class of proxy/multi-instance issue); when that happens we say so visibly and render
-    a sidebar Theme radio bound to the SAME session key, so light/dark is never trapped
-    behind one failing iframe. The fallback is conditional UI, not a silent downgrade.
+    Default is a NATIVE Streamlit bar (emblem image + styled wordmark/tagline + Theme
+    radio): zero iframe failure modes, so deployed environments that cannot fetch custom-
+    component assets - owner-reported Dec 16 on Community Cloud, where the failure is
+    client-side and invisible to Python - still get branding AND a working toggle with no
+    error banner. The React bar stays in the repo as opt-in (CLOSER2HOME_REACT_HEADER=1);
+    if it fails there we fall back to the native bar with a visible session flag, never
+    silently. Both paths write the same st.session_state["theme_mode"] key.
     """
-    try:
-        from c2h_brand_header import brand_header
+    if USE_REACT_HEADER:
+        try:
+            from c2h_brand_header import brand_header
 
-        _render_brand_bar(brand_header)
-    except Exception as exc:  # component assets unreachable in this environment
-        st.session_state["header_component_failed"] = f"{type(exc).__name__}: {exc}"
+            _render_brand_bar(brand_header)
+            return
+        except Exception as exc:  # component assets unreachable in this environment
+            st.session_state["header_component_failed"] = f"{type(exc).__name__}: {exc}"
+    _render_native_header()
 
-    if st.session_state.get("header_component_failed"):
-        with st.sidebar:
-            current = st.session_state.get("theme_mode", "Light")
-            choice = st.radio(
-                "Theme (header bar unavailable - fallback control)",
-                ["Light", "Dark"], horizontal=True,
-                index=0 if current == "Light" else 1, key="theme_fallback_radio",
-            )
-            st.session_state["theme_mode"] = choice
+
+def _render_native_header() -> None:
+    """Native branded bar from theme tokens - no iframe, works everywhere."""
+    mode = st.session_state.get("theme_mode", "Light")
+    t = theme.MODES[mode]
+    emblem = theme.BRAND_DIR / f"Closer2Home-emblem-{'dark' if mode == 'Dark' else 'light'}.png"
+    c_logo, c_text, c_toggle = st.columns([1, 5, 1])
+    with c_logo:
+        st.image(str(emblem), width=64)
+    with c_text:
+        st.markdown(
+            f"<div style='font-size:1.7rem;font-weight:800;line-height:1.1;color:{t['text']}'>"
+            f"Closer<span style='color:{t['accent']}'>2</span>Home</div>"
+            f"<div style='font-size:.82rem;color:{t['muted']}'>Local connections. "
+            "Clearer choices. Better-informed care.</div>",
+            unsafe_allow_html=True,
+        )
+    with c_toggle:
+        choice = st.radio(
+            "Theme", ["Light", "Dark"], horizontal=True, key="theme_mode_radio_native",
+            index=0 if mode == "Light" else 1,   # init from stored mode; widget state wins after
+            label_visibility="collapsed",
+        )
+        st.session_state["theme_mode"] = choice
 
 
 def _render_brand_bar(brand_header) -> None:
@@ -416,9 +449,10 @@ def main() -> None:
         # surfaced through the view-level problems lists (run disabled with a visible
         # reason), never an early return - headless CI has no store and must still render
         st.session_state["store_problem"] = store_problem
-    note = st.session_state.get("store_refresh_note")
-    if note:
-        st.caption(note)
+    for key in ("store_refresh_note", "store_note"):
+        note = st.session_state.get(key)
+        if note:
+            st.caption(note)
 
     # patient logins go straight to their own adjudicated case - no clinician controls,
     # no access to any other patient's profile or selections
@@ -708,9 +742,11 @@ def _compute_analysis(
 
         missing_anchors = [a for a in anchors if a not in by_id]
         if missing_anchors:
+            summary = st.session_state.get("anchor_fetch_summary") or "no live refresh ran this session"
             st.error(
                 f"Anchor trial(s) {missing_anchors} not in the local store — "
-                "re-harvest with scripts/harvest.py before ranking."
+                "re-harvest with scripts/harvest.py before ranking. "
+                f"(Store path this session: {summary})"
             )
             return
 

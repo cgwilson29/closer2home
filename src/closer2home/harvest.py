@@ -119,8 +119,17 @@ def harvest_by_ids(
     stored = 0
     missing: list[str] = []
     for nid in nct_ids:
-        data = fetch({"query.id": nid, "pageSize": 1})
-        studies = data.get("studies") or []
+        studies = (fetch({"query.id": nid, "pageSize": 1}).get("studies")) or []
+        if not studies:
+            # some environments/regions answer query.id with an empty list; term search on
+            # the NCT id is the documented fallback - keep only an exact-id match so a
+            # similar study can never be substituted for the anchor.
+            page = (fetch({"query.term": nid, "pageSize": 5}).get("studies")) or []
+            studies = [
+                st_ for st_ in page
+                if ((st_.get("protocolSection") or {}).get("identificationModule") or {})
+                .get("nctId") == nid
+            ]
         trial = parse_study(studies[0], retrieved_on) if studies else None
         if trial is None:
             missing.append(nid)

@@ -310,21 +310,39 @@ def test_patient_view_renders_distance_map_above_kept_trials():
     assert "Fixture Trial 1" in markdowns                 # kept trial still rendered
 
 
-def test_sidebar_theme_fallback_when_header_component_unavailable(monkeypatch):
-    # deployed environments sometimes cannot fetch component assets; the app must then
-    # show a visible sidebar Theme control bound to the same session key (owner Dec 16)
+def test_native_header_toggle_drives_theme_mode():
+    # default header is native Streamlit (no iframe failure modes on deployed hosts);
+    # its Theme radio writes the same session key the theme layer reads
+    at = AppTest.from_file(APP, default_timeout=60)
+    at.session_state["auth"] = {"role": "provider", "username": "TESTPROVIDER"}
+    at.run()
+    assert not at.exception
+    radios = [r for r in at.radio if r.key == "theme_mode_radio_native"]
+    assert len(radios) == 1
+    radios[0].set_value("Dark")
+    at.run()
+    assert at.session_state["theme_mode"] == "Dark"
+
+
+def test_react_header_optin_falls_back_to_native_when_unavailable(monkeypatch):
+    # CLOSER2HOME_REACT_HEADER=1 with a broken component module must degrade to the
+    # native bar visibly (session flag), never silently and never without a toggle
     import sys as _sys
 
+    monkeypatch.setenv("CLOSER2HOME_REACT_HEADER", "1")
     monkeypatch.setitem(_sys.modules, "c2h_brand_header", None)   # import raises ImportError
     at = AppTest.from_file(APP, default_timeout=60)
     at.session_state["auth"] = {"role": "provider", "username": "TESTPROVIDER"}
     at.run()
     assert not at.exception
-    radios = [r for r in at.radio if "fallback control" in r.label]
-    assert len(radios) == 1
-    radios[0].set_value("Dark")
-    at.run()
-    assert at.session_state["theme_mode"] == "Dark"               # same key the theme reads
+    assert st_flag_set(at)                                        # visible failure flag
+    radios = [r for r in at.radio if r.key == "theme_mode_radio_native"]
+    assert len(radios) == 1                                       # native toggle still there
+
+
+def st_flag_set(at):
+    return bool(at.session_state.get("header_component_failed"))
+
 
 
 def test_ensure_trial_store_creates_missing_parent_and_fails_loud():

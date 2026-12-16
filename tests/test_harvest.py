@@ -164,8 +164,7 @@ def test_harvest_by_ids_upserts_and_reports_missing():
     served = {"NCT07229339": study("NCT07229339", title="Zipalertinib Trial")}
 
     def fake(params):
-        assert params["query.id"] in served or True
-        nid = params["query.id"]
+        nid = params.get("query.id") or params.get("query.term")
         return {"studies": [served[nid]]} if nid in served else {"studies": []}
 
     summary = harvest.harvest_by_ids(
@@ -176,3 +175,28 @@ def test_harvest_by_ids_upserts_and_reports_missing():
     assert summary["missing"] == ["NCT00000000"]     # misses are reported, never swallowed
     row = conn.execute("SELECT title FROM trials WHERE nct_id='NCT07229339'").fetchone()
     assert row["title"] == "Zipalertinib Trial"
+
+
+def test_harvest_by_ids_retries_via_term_search_with_exact_id_filter():
+    # some environments answer query.id with an empty list; the term fallback must keep
+    # only an exact-id match so a similar study can never substitute for the anchor
+    conn = store.connect(":memory:")
+
+    def fake(params):
+        if params.get("query.id"):
+            return {"studies": []}                       # id lookup comes back empty
+        return {"studies": [
+            study("NCT07229339", title="Zipalertinib Trial"),
+            study("NCT07229340", title="Decoy Similar Study"),   # must be filtered out
+        ]}
+
+    summary = harvest.harvest_by_ids(conn, ["NCT07229339"], fetch=fake)
+    assert summary["stored"] == 1 and summary["missing"] == []
+    titles = [r["title"] for r in conn.execute("SELECT title FROM trials")]
+    assert titles == ["Zipalertinib Trial"]              # decoy never substituted
+
+    def fake_all_empty(params):
+        return {"studies": []}
+
+    summary2 = harvest.harvest_by_ids(conn, ["NCT07229339"], fetch=fake_all_empty)
+    assert summary2["stored"] == 0 and summary2["missing"] == ["NCT07229339"]
