@@ -331,6 +331,10 @@ entries remain unedited per the append-only protocol.
     end-to-end against the live API on 2026-12-16 (5-study walk + anchor upsert by id).
 
 **Open:**
+- Theme toggle interrupts an in-flight ranking/labeling run (owner-reported Dec 16 night; dark
+  mode itself confirmed working on deployed build i). Investigate with render_check's logged-in
+  scenario clicking the toggle mid-run; candidate fixes: disable the toggle while an analysis run
+  is active, or queue the mode change until the run completes. Do not guess-fix without a repro.
 - Custom domain for the portfolio site: yes/no, and name.
 - Repo visibility flip date: repo is designed public-safe (reference docs and secrets are
   git-ignored); flip when Phase 1 lands something worth showing.

@@ -671,3 +671,31 @@ through validation tests and re-adjudication. Awaiting owner choice before imple
   network. Diagnostics caption/summary populated on every path so deployed failures stay legible.
 - **Tests:** 244 green (+3: toggle behavior, react-fallback via toggle, self-heal refresh/skip
   paths with live-mode opt-out of the offline fixture; +1 CSS pin lock).
+
+## 2026-12-16 (night) — Phase 5 styling batch complete; dark-mode saga closed; session summary
+
+- **Tool:** LM Studio Bionic agent (Qwen4 35B A3B UD - Q8_K_XL, reasoning on), local inference
+  on MacBook Pro M5 Max 128GB, per the correction notice at the top of this log.
+- **Shipped and verified this session:** brand-guide palette + light/dark theming (tokens in
+  `src/closer2home/theme.py`, WCAG contrast locks); verdict icon boxes both views; button-gated
+  criterion labels; folium OSM distance maps (clinician + patient views) after pydeck TileLayer
+  proved unimplemented in the installed bundle; React branded header bar (opt-in via
+  `CLOSER2HOME_REACT_HEADER=1`) with native Streamlit bar as default after SCC could not fetch
+  component assets; education-mode Q&A with provenance badges and scope refusals; Community Cloud
+  deploy readiness (secrets bridge, live CT.gov refresh with anchor self-heal, streamlit pinned to
+  the tested 1.68.0); build-stamp footer/sidebar for deploy-freshness confirmation.
+- **Dark-mode saga - root causes found in order:** (1) toggle desync: header read mode before
+  writing it on the click run; fixed with an on_change callback committing state pre-render.
+  (2) `?theme=` seeding placed after the auth gate, so logged-out pages never seeded. (3) The
+  verification gap that let four rounds of blind CSS fixes fail: AppTest cannot see cascade
+  outcomes and headless --dump-dom cannot see client-rendered DOM; closed by committing
+  `scripts/render_check.py` (real browser session via Playwright + Chrome, probes style nodes,
+  injected primary token, computed body/stApp backgrounds per mode). (4) Version drift: pyproject
+  allowed streamlit>=1.68 so SCC could resolve untested builds; pinned ==1.68.0 - deploy what we
+  verify. Owner confirmed dark mode working on the deployed app at build i.
+- **Open issue carried to tomorrow (owner-reported, not yet diagnosed):** flipping the theme
+  toggle while a ranking/labeling run is in flight interrupts that run. First investigation step:
+  extend render_check's logged-in scenario to click the toggle mid-run and observe; candidate
+  fixes include disabling the toggle while an analysis run is active or queueing the mode change
+  until the run completes. Recorded in ARCHITECTURE §12 Open items.
+- **Suite state at session end:** 248 tests green; CI success on every commit pushed tonight.
