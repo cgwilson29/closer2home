@@ -96,6 +96,9 @@ def _config_problems() -> list[str]:
     offline snapshot), so it is not re-checked here.
     """
     problems: list[str] = []
+    store_problem = st.session_state.get("store_problem")
+    if store_problem:
+        problems.append(store_problem)
     try:
         _embedder()
     except Exception as exc:  # EmbeddingNotConfigured or anything else from config
@@ -376,8 +379,9 @@ def main() -> None:
 
     store_problem = _ensure_trial_store(vignettes)
     if store_problem:
-        st.error(store_problem)
-        return
+        # surfaced through the view-level problems lists (run disabled with a visible
+        # reason), never an early return - headless CI has no store and must still render
+        st.session_state["store_problem"] = store_problem
     note = st.session_state.get("store_refresh_note")
     if note:
         st.caption(note)
@@ -948,6 +952,9 @@ def _render_analysis(active_key: str) -> None:
 def _patient_config_problems() -> list[str]:
     """The patient view needs the chat model - not embeddings; the store is ensured in main."""
     problems: list[str] = []
+    store_problem = st.session_state.get("store_problem")
+    if store_problem:
+        problems.append(store_problem)
     try:
         _chat_settings()
     except Exception as exc:
