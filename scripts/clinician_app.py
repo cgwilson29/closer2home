@@ -273,7 +273,8 @@ USE_REACT_HEADER = os.environ.get("CLOSER2HOME_REACT_HEADER", "0") == "1"
 def _anchor_nct_ids(vignettes: dict) -> list[str]:
     """Adjudicated anchor NCT ids across all vignettes (live-refresh guarantee set)."""
     ids: list[str] = []
-    for _path, data in vignettes.items():
+    # _load_vignettes values are (Path, dict) tuples - unpack the tuple, not the mapping
+    for (_path, data) in vignettes.values():
         for a in data.get("anchor_trials", []) or []:
             if a.get("nct_id"):
                 ids.append(a["nct_id"])

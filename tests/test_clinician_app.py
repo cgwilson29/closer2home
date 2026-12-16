@@ -421,7 +421,8 @@ def test_incomplete_store_forces_refresh_even_when_mtime_fresh(tmp_path, monkeyp
 
     db = tmp_path / "store" / "trials.sqlite"
     conn0 = store_connect(db)          # empty but freshly written store
-    vignettes = {"C2H-01": {"anchor_trials": [{"nct_id": "NCT07229339"}]}}
+    # real _load_vignettes shape: values are (Path, dict) tuples
+    vignettes = {"C2H-01": (None, {"anchor_trials": [{"nct_id": "NCT07229339"}]})}
 
     calls = []
     real_harvest, real_by_ids = mod.harvest.harvest, mod.harvest.harvest_by_ids
@@ -457,6 +458,49 @@ def store_connect(db):
 
     db.parent.mkdir(parents=True, exist_ok=True)
     return _store.connect(str(db))
+
+
+def test_anchor_nct_ids_handles_real_vignette_file_shape():
+    # SCC crash Dec 16: _anchor_nct_ids unpacked mapping items as (path, data) while
+    # _load_vignettes returns (Path, dict) tuples - AttributeError on every live run.
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "clinician_app_anchors_test",
+        Path(__file__).resolve().parents[1] / "scripts" / "clinician_app.py",
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    vignettes = mod._load_vignettes()          # real files, real tuple shape
+    assert len(vignettes) >= 10
+    ids = mod._anchor_nct_ids(vignettes)       # must not raise; must find adjudicated anchors
+    assert ids and all(i.startswith("NCT") for i in ids)
+
+
+def test_ensure_trial_store_runs_end_to_end_on_real_vignettes(monkeypatch):
+    # full-function lock with the REAL vignette tuple shape and real store path (network
+    # stubbed): the SCC AttributeError crashed inside this function on every live run.
+    import importlib.util
+
+    monkeypatch.setenv("CLOSER2HOME_LIVE_STORE", "1")
+    spec = importlib.util.spec_from_file_location(
+        "clinician_app_e2e_store_test",
+        Path(__file__).resolve().parents[1] / "scripts" / "clinician_app.py",
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    real_harvest, real_by_ids = mod.harvest.harvest, mod.harvest.harvest_by_ids
+    try:
+        mod.harvest.harvest = lambda conn, **kw: {
+            "stored": 0, "pages": 1, "retrieved_on": "2026-12-16T00:00:00+00:00"}
+        mod.harvest.harvest_by_ids = lambda conn, ids, **kw: {"stored": len(ids), "missing": []}
+        result = mod._ensure_trial_store(mod._load_vignettes())   # must not raise
+        assert result is None or isinstance(result, str)          # loud message at worst
+    finally:
+        mod.harvest.harvest = real_harvest
+        mod.harvest.harvest_by_ids = real_by_ids
 
 def test_handle_rate_limit_detects_groq_413_and_caps_eligibility():
     # unit locks on the Dec 16 rate-limit helpers (bare-mode module load, fake session)
