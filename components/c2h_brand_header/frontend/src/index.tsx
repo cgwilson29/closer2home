@@ -14,6 +14,12 @@ const BAR_HEIGHT = 64;
 class BrandHeader extends StreamlitComponentBase<State> {
   override state: State = { mode: (this.props.args as Args).mode ?? "Light" };
 
+  public override componentDidMount(): void {
+    // size the iframe on first paint; without this the bar can render zero-height
+    // until the user touches a control (owner-reported Dec 16)
+    Streamlit.setFrameHeight(BAR_HEIGHT);
+  }
+
   private toggle = (mode: string): void => {
     this.setState({ mode });
     // sending the value triggers a script rerun carrying the new component value;

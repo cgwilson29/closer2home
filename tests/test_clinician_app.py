@@ -309,6 +309,81 @@ def test_patient_view_renders_distance_map_above_kept_trials():
     markdowns = " ".join(str(m.value) for m in at.markdown)
     assert "Fixture Trial 1" in markdowns                 # kept trial still rendered
 
+
+def test_sidebar_theme_fallback_when_header_component_unavailable(monkeypatch):
+    # deployed environments sometimes cannot fetch component assets; the app must then
+    # show a visible sidebar Theme control bound to the same session key (owner Dec 16)
+    import sys as _sys
+
+    monkeypatch.setitem(_sys.modules, "c2h_brand_header", None)   # import raises ImportError
+    at = AppTest.from_file(APP, default_timeout=60)
+    at.session_state["auth"] = {"role": "provider", "username": "TESTPROVIDER"}
+    at.run()
+    assert not at.exception
+    radios = [r for r in at.radio if "fallback control" in r.label]
+    assert len(radios) == 1
+    radios[0].set_value("Dark")
+    at.run()
+    assert at.session_state["theme_mode"] == "Dark"               # same key the theme reads
+
+
+def test_ensure_trial_store_creates_missing_parent_and_fails_loud():
+    import importlib.util
+    import os as _os
+
+    spec = importlib.util.spec_from_file_location(
+        "clinician_app_store_test",
+        Path(__file__).resolve().parents[1] / "scripts" / "clinician_app.py",
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    nested = Path("/tmp/c2h_store_test_nested") / "store" / "trials.sqlite"
+    if nested.parent.exists():
+        import shutil
+        shutil.rmtree(nested.parent)
+    real_path, real_env = mod.STORE_PATH, _os.environ.get("CLOSER2HOME_LIVE_STORE")
+    try:
+        mod.STORE_PATH = nested
+        _os.environ["CLOSER2HOME_LIVE_STORE"] = "1"
+
+        # success path: missing parent dir is created before sqlite connect (deploy bug fix)
+        calls = {}
+        def fake_harvest(conn, **kw):
+            calls["conn"] = conn
+            return {"stored": 0, "pages": 0, "retrieved_on": "2026-12-16T00:00:00+00:00"}
+        real_harvest = mod.harvest.harvest
+        mod.harvest.harvest = fake_harvest
+        try:
+            assert mod._ensure_trial_store({}) is None
+        finally:
+            mod.harvest.harvest = real_harvest
+        assert nested.parent.exists()                             # mkdir happened
+
+        # failure path with NO store present: loud message, never a raw stack trace.
+        # (The success phase above created the sqlite file via store.connect - remove it
+        # so this exercises the no-store branch; an existing store correctly takes the
+        # stale-continuation branch instead.)
+        nested.unlink(missing_ok=True)
+
+        def boom(conn, **kw):
+            raise OSError("unable to open database file")
+        mod.harvest.harvest = boom
+        try:
+            msg = mod._ensure_trial_store({})
+        finally:
+            mod.harvest.harvest = real_harvest
+            if nested.parent.exists():
+                import shutil
+                shutil.rmtree(nested.parent)
+        assert isinstance(msg, str) and "live refresh failed" in msg
+    finally:
+        mod.STORE_PATH = real_path
+        if real_env is None:
+            _os.environ.pop("CLOSER2HOME_LIVE_STORE", None)
+        else:
+            _os.environ["CLOSER2HOME_LIVE_STORE"] = real_env
+
 def test_handle_rate_limit_detects_groq_413_and_caps_eligibility():
     # unit locks on the Dec 16 rate-limit helpers (bare-mode module load, fake session)
     import importlib.util

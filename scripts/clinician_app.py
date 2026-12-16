@@ -292,6 +292,10 @@ def _ensure_trial_store(vignettes: dict) -> str | None:
     if not cloud.store_needs_refresh(STORE_PATH, LIVE_STORE_TTL_MINUTES):
         return None
     try:
+        # fresh containers (Community Cloud) ship without data/store; sqlite cannot create
+        # a file whose parent directory is missing - harvest.py's CLI does this mkdir and the
+        # app layer must too (owner-reported Dec 16 deploy error).
+        STORE_PATH.parent.mkdir(parents=True, exist_ok=True)
         conn = store.connect(str(STORE_PATH))
         summary = harvest.harvest(
             conn, query={"query.term": "cancer"}, max_studies=LIVE_MAX_STUDIES
@@ -309,26 +313,56 @@ def _ensure_trial_store(vignettes: dict) -> str | None:
                 "not in the store - vignette expectations for them cannot be checked this run."
             )
         return None
-    except Exception as exc:  # fail loud; stale-but-present store continues with disclosure
+    except Exception as exc:  # fail loud; a stale store WITH trials continues, disclosed
+        existing = 0
         if STORE_PATH.exists():
+            try:
+                existing = store.trial_count(store.connect(str(STORE_PATH)))
+            except Exception:
+                existing = 0
+        if existing > 0:
             st.error(
-                f"Live trial refresh failed ({exc}); continuing on the existing local snapshot - "
-                "treat rankings/distances as of its last write."
+                f"Live trial refresh failed ({exc}); continuing on the existing local snapshot "
+                f"({existing} trials) - treat rankings/distances as of its last write."
             )
             return None
+        # an empty store is not a usable snapshot (connect may have created it before the
+        # failure): continuing would silently rank against zero trials
         return f"trial store unavailable and live refresh failed - {exc}"
 
 
 def _brand_header() -> None:
     """Render the branded header bar (React custom component).
 
-    Owns the Light/Dark toggle: the component sends the chosen mode back through its
-    value channel, which we store in session_state for theme.apply_theme to read. In
-    headless test contexts (no JS) the component returns None and the stored/default
-    mode simply persists - no silent behavior change, just no toggle available.
-    """
-    from c2h_brand_header import brand_header
+    Owns the Light/Dark toggle when it loads: the component sends the chosen mode back
+    through its value channel, which we store in session_state for theme.apply_theme to
+    read. In headless test contexts (no JS) the component returns None and the stored/
+    default mode simply persists - no silent behavior change, just no toggle available.
 
+    Deployed environments occasionally fail to fetch custom-component assets (a known
+    class of proxy/multi-instance issue); when that happens we say so visibly and render
+    a sidebar Theme radio bound to the SAME session key, so light/dark is never trapped
+    behind one failing iframe. The fallback is conditional UI, not a silent downgrade.
+    """
+    try:
+        from c2h_brand_header import brand_header
+
+        _render_brand_bar(brand_header)
+    except Exception as exc:  # component assets unreachable in this environment
+        st.session_state["header_component_failed"] = f"{type(exc).__name__}: {exc}"
+
+    if st.session_state.get("header_component_failed"):
+        with st.sidebar:
+            current = st.session_state.get("theme_mode", "Light")
+            choice = st.radio(
+                "Theme (header bar unavailable - fallback control)",
+                ["Light", "Dark"], horizontal=True,
+                index=0 if current == "Light" else 1, key="theme_fallback_radio",
+            )
+            st.session_state["theme_mode"] = choice
+
+
+def _render_brand_bar(brand_header) -> None:
     mode = st.session_state.get("theme_mode", "Light")
     t = theme.MODES[mode]
     value = brand_header(
