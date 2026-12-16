@@ -189,6 +189,10 @@ def test_dark_mode_pins_concrete_background_selectors():
         css = theme.theme_css(mode)
         assert '[data-testid="stApp"]' in css and "!important" in css
         assert f"background-color: {theme.MODES[mode]['background']} !important" in css
+        # html/body pinned too: the white paint can sit on them directly (inline or
+        # variable-driven), outranking a bare :root override - owner-reported twice Dec 16
+        assert "html, body {{ background-color".replace("{{", "{") in css.replace("}}", "}") or \
+            f"html, body {{ background-color: {theme.MODES[mode]['background']} !important; }}" in css
 
 
 def test_brand_font_rule_cannot_touch_icon_glyphs():

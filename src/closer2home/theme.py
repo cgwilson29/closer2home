@@ -116,10 +116,15 @@ html, body, p, li, label, button, input, textarea, select, h1, h2, h3, h4, h5, h
 }}
 /* Concrete background pins. Deployed Streamlit builds (version drift on Community Cloud)
    can ignore the bare :root variable for the app shell, leaving a white page under dark
-   tokens - owner-reported Dec 16. Pinning concrete selectors guarantees the mode paints;
-   !important is justified here because we are fighting framework defaults, not styling. */
+   tokens - owner-reported Dec 16, twice: first via testid selectors, then because the white
+   paint sits on html/body themselves (inline or variable-driven, outranking :root). Pinning
+   html/body with !important beats any non-!important inline style and covers every element
+   that shows page background through transparency. Block-container candidates pinned too. */
+html, body {{ background-color: {t['background']} !important; }}
 [data-testid="stApp"], [data-testid="stAppViewContainer"], [data-testid="stMain"],
-section.main, .stApp {{ background-color: {t['background']} !important; }}
+section.main, .stApp, .block-container, [data-testid="stMainBlockContainer"] {{
+  background-color: {t['background']} !important;
+}}
 [data-testid="stHeader"] {{ background-color: {t['background']}; }}
 /* widget labels must never inherit a washed-out color on the pinned backgrounds */
 [data-testid="stCheckbox"] label p, [data-testid="stRadio"] label p,

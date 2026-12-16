@@ -268,6 +268,9 @@ LIVE_MAX_STUDIES = 400        # cold-start budget on Community Cloud; anchors fe
 # React header bar is opt-in: deployed environments that cannot fetch custom-component
 # assets get the native bar by default (owner-reported Dec 16).
 USE_REACT_HEADER = os.environ.get("CLOSER2HOME_REACT_HEADER", "0") == "1"
+# Visible build stamp: deployed environments can lag or cache; the footer caption lets
+# owner confirm which code a running instance actually serves (owner-reported Dec 16).
+APP_BUILD = "2026-12-16d"
 
 
 def _anchor_nct_ids(vignettes: dict) -> list[str]:
@@ -1019,9 +1022,9 @@ def _render_analysis(active_key: str) -> None:
         + f" · distance search: straight-line <= {analysis.get('radius_miles', '?')} mi from "
           f"{analysis.get('center_label', 'unknown town')}, nearest site per trial; trials "
           "without coordinate-bearing sites are excluded when a radius is set."
-        + " · v1 limits: numeric evidence only for age/performance_status; keyword "
+        + f" · v1 limits: numeric evidence only for age/performance_status; keyword "
           "corroboration is conservative by design; extraction granularity varies "
-          "run-to-run at temperature 0."
+          f"run-to-run at temperature 0. · build {APP_BUILD}"
     )
 
 
