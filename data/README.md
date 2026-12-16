@@ -14,9 +14,10 @@ machine-judged).
 
 ## Provenance
 
-- Authored 2026-12-14 with AI assistance (Claude via Bionic session); see
-  `docs/ai-teaming-log.md` for the session record. No vignette content was adapted from any
-  prior project — clean solo provenance by decision.
+- Authored 2026-12-14 with AI assistance via an LM Studio Bionic agent session (model attribution
+  corrected by the owner on 2026-12-16 - see the correction notice at the top of
+  `docs/ai-teaming-log.md`); no vignette content was adapted from any prior project — clean solo
+  provenance by decision.
 - Anchor trials come from a local harvest of the **public** ClinicalTrials.gov API v2
   (`query.term=cancer`, `filter.overallStatus=RECRUITING`, US sites enforced client-side),
   snapshot retrieved **2026-12-14T19:07:59+00:00**, frozen in `data/store/trials.sqlite`

@@ -4,6 +4,14 @@ Protocol (ARCHITECTURE.md §11): one entry per agent-assisted session — date, 
 task requested, what was verified by hand afterward, what was rejected and why. Written
 during the work, not reconstructed. The author is responsible for all submitted content.
 
+> **Correction notice (2026-12-16, owner):** earlier entries below carry a "(model: Claude)"
+> self-attribution that is incorrect. Per Cameron Wilson's correction, agent sessions on this
+> repo run through the **LM Studio Bionic agent** using **Qwen4 35B A3B UD - Q8_K_XL with
+> reasoning on**, inference local on an Apple MacBook Pro M5 Max (128 GB unified memory). Past
+> entries are left unedited per this log's append-only protocol; read their model attributions
+> as superseded by this notice. Entries describing separately confirmed events (e.g., the
+> owner-confirmed secrets/security check session) keep their own records unchanged.
+
 ---
 
 ## 2026-12-14 — Project scoping and architecture planning
@@ -632,3 +640,14 @@ through validation tests and re-adjudication. Awaiting owner choice before imple
   fixture keeps the whole suite off-network. Stale-continuation and no-store paths both fail loud.
 - **Verification:** live API proof run (5-study walk, anchor NCT07229339 upserted by id with true title);
   suite green at commit time; headless launch re-checked offline.
+
+## 2026-12-16 — Owner correction of agent model attribution; living docs updated
+
+- **Owner correction (verbatim intent):** the "(model: Claude)" self-attribution in earlier log
+  entries and in data/README.md is incorrect. The agent sessions on this repo run through the LM
+  Studio Bionic agent using Qwen4 35B A3B UD - Q8_K_XL with reasoning on, inference local on an
+  Apple MacBook Pro M5 Max (128 GB unified memory).
+- **Action taken:** correction notice added at the top of this log; ARCHITECTURE §11 now states the
+  standing agent configuration; data/README.md provenance line corrected. Past entries were NOT
+  edited - the append-only protocol stands, and the notice supersedes their model attributions.
+- **Going forward:** every new entry in this session series records the accurate tool/model line.

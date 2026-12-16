@@ -225,6 +225,12 @@ written during the work, not reconstructed — it feeds the writeup's AI Teaming
 and the project's honesty story directly. This rebuild is agent-assisted; the log starts
 with the December 14 planning sessions.
 
+Standing agent configuration per owner (corrected 2026-12-16): LM Studio Bionic agent; model
+Qwen4 35B A3B UD - Q8_K_XL with reasoning on; inference local on an Apple MacBook Pro M5 Max,
+128 GB unified memory. Earlier log entries' "(model: Claude)" self-attributions were incorrect
+and are superseded by the correction notice at the top of `docs/ai-teaming-log.md`; those past
+entries remain unedited per the append-only protocol.
+
 ## 12. Decisions log and open items
 
 **Resolved December 14:**
