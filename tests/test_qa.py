@@ -3,11 +3,17 @@ correction; all fake-tested, zero network."""
 
 import pytest
 
+from closer2home import explain
+
 from closer2home.qa import (
+    EducationScopeError,
     KeptTrial,
     KeepGateError,
     QaGuardError,
+    answer_general_question,
     answer_question,
+    build_general_qa_prompt,
+    check_education_scope,
     contains_eligibility_claim,
     require_kept_selection,
 )
@@ -110,3 +116,70 @@ def test_prompt_restricts_sources_and_forbids_claims():
     prompt = client.prompts[0]
     assert "ONLY the sources below" in prompt
     assert "Never say or imply the patient qualifies" in prompt
+
+
+# ---------- education mode (owner decision Dec 16: approved feasibility items 1-5) ----------
+
+SIMPLE_ANSWER = (
+    "CAR-T is a type of treatment. Doctors take blood cells from you. "
+    "They change the cells in a lab. The new cells go back into your body. "
+    "They help fight cancer."
+)
+
+
+def test_education_scope_refuses_personal_questions_before_network():
+    client = FakeClient([SIMPLE_ANSWER])
+    with pytest.raises(EducationScopeError):
+        answer_general_question("should I take my dose tomorrow?", client)
+    assert client.prompts == []          # refusal fires before any network call
+
+
+def test_education_scope_allows_concept_questions():
+    check_education_scope("what does CAR-T mean?")     # no raise = pass
+
+
+def test_general_prompt_forbids_citations_and_sets_grade_band():
+    prompt = build_general_qa_prompt("what does CAR-T mean?")
+    assert "grade 6-8" in prompt and "No citations" in prompt
+
+
+def test_general_answer_passes_clean_first_try():
+    client = FakeClient([SIMPLE_ANSWER])
+    answer, measure = answer_general_question("what does CAR-T mean?", client)
+    assert answer == SIMPLE_ANSWER
+    assert len(client.prompts) == 1                    # no correction, no rewrite needed
+    assert isinstance(measure, explain.Readability)
+
+
+def test_directive_advice_gets_one_correction_then_passes():
+    directive = "CAR-T is a therapy. You should take 5mg daily with food."
+    client = FakeClient([directive, SIMPLE_ANSWER])
+    answer, _ = answer_general_question("what does CAR-T mean?", client)
+    assert answer == SIMPLE_ANSWER
+    assert len(client.prompts) == 2                    # exactly one correction attempt
+
+
+def test_directive_advice_surviving_correction_raises():
+    directive = "You should take 5mg daily. Your dose is fine."
+    client = FakeClient([directive, directive])
+    with pytest.raises(QaGuardError):
+        answer_general_question("what does CAR-T mean?", client)
+
+
+def test_above_band_draft_is_rewritten_downward_bounded():
+    complex_text = (
+        "Chimeric antigen receptor T-cell immunotherapy constitutes an autologous cellular "
+        "therapeutic modality wherein patient lymphocytes are genetically engineered ex vivo "
+        "to express chimeric antigen receptors targeting malignant surface antigens."
+    )
+    client = FakeClient([complex_text] * (1 + explain.MAX_REWRITES))
+    answer, measure = answer_general_question("what does CAR-T mean?", client)
+    assert len(client.prompts) == 1 + explain.MAX_REWRITES   # bounded, never unbounded
+    assert isinstance(measure.grade, float)
+
+
+def test_disclosure_string_states_provenance_and_limits():
+    from closer2home.qa import GENERAL_MODE_DISCLOSURE
+
+    assert "not from trial documents" in GENERAL_MODE_DISCLOSURE
+    assert "not medical advice" in GENERAL_MODE_DISCLOSURE

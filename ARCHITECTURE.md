@@ -300,6 +300,16 @@ with the December 14 planning sessions.
     slider value (`geo.circle_polygon`, geodesic approximation, test-locked). Per-patient keeps/confirmations are
     scoped by vignette id ("custom" for notes), which also fixed a latent cross-patient widget-state leak.
 
+18. Education-mode Q&A (December 16, owner approval of the feasibility memo items 1-5): the patient
+    question box gains an explicit-intent checkbox ("Explain general terms/concepts"); default off keeps
+    grounded trial-only Q&A the default. Checked, the question routes to `qa.answer_general_question`:
+    deterministic pre-network refusal for personal treatment/dosing/urgent questions (EducationScopeError),
+    concept-only prompt at F-K 6-8 with no citations, one bounded correction attempt against a directive-advice
+    guard, and downward-only readability rewriting bounded by explain.MAX_REWRITES. Every education answer
+    carries its provenance badge ("not from trial documents, not medical advice") plus the measured grade;
+    grounded answers keep their citation caption. Residual risk stated plainly: model medical knowledge can be
+    wrong or outdated - mitigations are scope limits + guard + disclosure, never zero hallucination risk.
+
 **Open:**
 - Custom domain for the portfolio site: yes/no, and name.
 - Repo visibility flip date: repo is designed public-safe (reference docs and secrets are

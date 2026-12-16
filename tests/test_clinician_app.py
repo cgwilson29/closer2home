@@ -278,6 +278,20 @@ def test_rate_limit_cooldown_shows_countdown_warning():
 
 
 
+
+def test_education_mode_checkbox_is_scoped_and_defaults_off():
+    # owner decision Dec 16: explicit-intent routing; default off keeps grounded Q&A default
+    at = _app(
+        auth=PATIENT01_AUTH,
+        keeps_by_patient={"C2H-01": [{"nct_id": "NCT07229339", "title": "Zipalertinib Trial"}]},
+    )
+    at.run()
+    assert not at.exception
+    boxes = [c for c in at.checkbox if c.key == "qa_general_C2H-01"]
+    assert len(boxes) == 1 and boxes[0].value is False
+    # the label states the provenance trade-off up front, not after the answer
+    assert "model knowledge" in boxes[0].label.lower()
+
 def test_patient_view_renders_distance_map_above_kept_trials():
     # owner spec (Dec 16 round 3): patient sees the map for their kept trials
     analysis = copy.deepcopy(FAKE_ANALYSIS)

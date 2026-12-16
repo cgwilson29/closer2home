@@ -20,6 +20,9 @@ from dataclasses import dataclass
 from typing import Protocol
 
 
+from . import explain
+
+
 class QaClient(Protocol):
     """Anything that turns a prompt into a model response string."""
 
@@ -115,6 +118,111 @@ def _guard_violation(text: str) -> str | None:
         return "no citations ([trial:<nct_id>], [trial], or [profile:<field>])"
     return None
 
+
+
+class EducationScopeError(RuntimeError):
+    """A general-knowledge question fell outside education scope (deterministic refusal)."""
+
+
+GENERAL_MODE_DISCLOSURE = (
+    "General health education from model knowledge - not from trial documents, "
+    "not medical advice."
+)
+
+# Deterministic pre-network refusals: personal treatment decisions, dosing, and urgent
+# symptoms are out of scope for concept explanations even with the checkbox on. The
+# model-level refusal instruction in the prompt is a backstop, never the only line.
+_EDUCATION_OUT_OF_SCOPE_PATTERNS = (
+    r"\bshould i (take|stop|start)\b",
+    r"\bis it safe to\b",
+    r"\bmy dose\b",
+    r"\bdosage\b",
+    r"\bcan i skip\b",
+    r"\burgent\b",
+    r"\bemergency\b",
+)
+
+# Guard backstop: directive personal-medical advice must never ship from education mode.
+_EDUCATION_DIRECTIVE_PATTERNS = (
+    r"\byou should (take|stop|start)\b",
+    r"\byour dose\b",
+    r"\bi recommend you\b",
+)
+
+
+def check_education_scope(question: str) -> None:
+    """Refuse out-of-scope personal-medical questions before any network call."""
+    q = (question or "").lower()
+    for pat in _EDUCATION_OUT_OF_SCOPE_PATTERNS:
+        if re.search(pat, q):
+            raise EducationScopeError(
+                "That question is about your personal treatment - this mode explains "
+                "general terms and concepts only. Please discuss it with your clinical team."
+            )
+
+
+def build_general_qa_prompt(question: str) -> str:
+    """Education-mode prompt: concept-only, grade 6-8, no citations (nothing to cite)."""
+    return (
+        "You are explaining a general medical term or concept to a patient in plain language.\n"
+        f"Question: {question}\n\n"
+        "Rules:\n"
+        "- Explain the CONCEPT only, at a Flesch-Kincaid grade 6-8 reading level.\n"
+        "- No dosing advice, no personal treatment decisions, no eligibility claims.\n"
+        "- If asked what you personally should do about your treatment, say you cannot "
+        "advise on that and to discuss it with their clinical team.\n"
+        "- Keep it under 120 words. No citations: nothing here comes from trial documents.\n"
+    )
+
+
+def _education_guard_violation(text: str) -> str | None:
+    low = (text or "").lower()
+    for pat in _EDUCATION_DIRECTIVE_PATTERNS:
+        if re.search(pat, low):
+            return f"directive personal-medical advice matched {pat!r}"
+    claims = contains_eligibility_claim(text)
+    if claims:
+        return f"eligibility claim language: {claims}"
+    return None
+
+
+def answer_general_question(
+    question: str, client: QaClient
+) -> tuple[str, "explain.Readability"]:
+    """Education-mode answer with bounded readability correction (owner decision Dec 16).
+
+    Scope refusal fires before any network call; a violating answer gets exactly one
+    correction attempt like the grounded path; above-band drafts are rewritten downward
+    only, bounded by explain.MAX_REWRITES. Returns (answer, measured readability).
+    """
+    check_education_scope(question)
+    prompt = build_general_qa_prompt(question)
+    text = client(prompt).strip()
+    if not text:
+        raise QaGuardError("general-answer model returned empty text")
+    violation = _education_guard_violation(text)
+    if violation:
+        stricter = (
+            prompt + "\n\nCORRECTION REQUIRED: your previous answer violated the rules: "
+            + violation + ". Answer again within scope."
+        )
+        text = client(stricter).strip()
+        still = _education_guard_violation(text)
+        if still:
+            raise QaGuardError(
+                f"general answer still violates guards after one correction attempt: {still}"
+            )
+    measure = explain.readability(text)
+    used = 0
+    while measure.grade > explain.TARGET_GRADE_MAX and used < explain.MAX_REWRITES:
+        text = client(
+            prompt + "\n\nRewrite at a grade 6-8 reading level, keeping the same meaning."
+        ).strip()
+        if not text:
+            raise QaGuardError("general-answer rewrite returned empty text")
+        measure = explain.readability(text)
+        used += 1
+    return text, measure
 
 def answer_question(
     kept_trials: list[KeptTrial],

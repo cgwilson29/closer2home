@@ -995,11 +995,22 @@ def _render_patient_view(profile: dict, active_key: str) -> None:
     with qcol1:
         question = st.text_input("Your question", key="patient_question")
 
+    # owner decision Dec 16 (approved feasibility items 1-5): explicit-intent routing.
+    # Default off keeps grounded trial-only Q&A the default; checking the box routes this
+    # question to education mode, whose answer always carries its provenance badge.
+    general_mode = st.checkbox(
+        "Explain general terms/concepts (model knowledge, not trial documents)",
+        key=f"qa_general_{active_key}", value=False,
+    )
+
     if st.button(
         "Ask about kept trials", type="primary",
         disabled=not (ready and bool((question or "").strip())), key="ask_btn",
     ):
-        _answer_patient_question(kept, question, profile)
+        if general_mode:
+            _answer_general_question(question)
+        else:
+            _answer_patient_question(kept, question, profile)
 
 
 RATE_LIMIT_COOLDOWN_SECONDS = 60   # owner spec (Dec 16): warn + countdown instead of raw errors
@@ -1121,6 +1132,32 @@ def _explain_kept_trial(kept_entry: dict, profile: dict, confirmed: set[str]) ->
             _cooldown_fragment()   # owner spec: warn + countdown, never a raw stack trace
         else:
             st.error(f"Explanation failed: {exc}")
+
+
+
+def _answer_general_question(question: str) -> None:
+    """Education-mode answer (owner decision Dec 16): provenance badge always shown.
+
+    Scope refusals and guard violations surface as honest notices, never raw stack traces;
+    the measured reading grade is disclosed like every other model-output surface here.
+    """
+    try:
+        settings = _chat_settings()
+
+        def client(prompt: str) -> str:
+            return llm.chat(settings, [{"role": "user", "content": prompt}])
+
+        with st.spinner("Explaining the concept in plain language..."):
+            answer, measure = qa.answer_general_question(question, client)
+        st.markdown(answer)
+        st.caption(
+            f"{qa.GENERAL_MODE_DISCLOSURE} Measured reading grade {measure.grade} "
+            "(target band 6-8)."
+        )
+    except qa.EducationScopeError as exc:
+        st.info(str(exc))  # honest refusal - part of the design, not a failure
+    except Exception as exc:
+        st.error(f"Question failed: {exc}")
 
 
 def _answer_patient_question(kept: list[dict], question: str, profile: dict) -> None:

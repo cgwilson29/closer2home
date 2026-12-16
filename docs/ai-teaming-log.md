@@ -596,3 +596,20 @@ through validation tests and re-adjudication. Awaiting owner choice before imple
   block/unlock/reject/logout-wipe, per-patient keep scoping, patient isolation, location-override prefill and
   resolvability, narrow/widen slider feedback). Headless launch re-checked: health HTTP 200, clean log. Live
   browser click-through of the map canvas remains manual work (pydeck does not render under AppTest).
+
+## 2026-12-16 — Education-mode Q&A approved and shipped (feasibility memo items 1-5)
+
+- **Owner question:** can the patient-side model answer concept questions absent from trial data
+  (e.g., "what does CAR-T mean?" under NCT06096038)? Feasibility memo delivered first, nothing implemented;
+  owner then approved items 1-5 including the explicit-intent checkbox.
+- **Design:** grounded-only Q&A stays the default. The checkbox routes a question to education mode:
+  deterministic scope refusal before any network call (personal treatment decisions, dosing, urgent
+  symptoms), concept-only prompt at grade 6-8 with no citations, one bounded correction attempt against a
+  directive-advice guard backstop, downward-only readability rewriting bounded by explain.MAX_REWRITES.
+- **Provenance discipline:** education answers always carry the disclosure badge plus measured reading
+  grade; grounded answers keep citation captions. The two answer types are never blended or unlabeled.
+- **Honesty caveat recorded in ARCHITECTURE §12 item 18:** model medical knowledge can be wrong or
+  outdated; mitigations reduce but do not eliminate hallucination risk in patient-facing text.
+- **Tests:** test_qa.py +8 (pre-network refusal with zero client calls, scope pass-through, prompt rules,
+  clean first try, one-correction path, surviving-violation raise, bounded rewrite count, disclosure string);
+  AppTest lock for the scoped default-off checkbox. Full suite green at commit time.
