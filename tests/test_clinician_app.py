@@ -310,6 +310,19 @@ def test_patient_view_renders_distance_map_above_kept_trials():
     assert "Fixture Trial 1" in markdowns                 # kept trial still rendered
 
 
+
+def test_build_stamp_visible_on_login_screen_sidebar():
+    # owner could not see the stamp when it lived only in the post-ranking footer caption;
+    # it must render on every screen including logged-out (deploy-freshness check)
+    import re
+
+    at = AppTest.from_file(APP, default_timeout=60)   # no auth -> login screen
+    at.run()
+    assert not at.exception
+    captions = [str(c.value) for c in at.sidebar.caption] if hasattr(at, "sidebar") else \
+        [str(c.value) for c in at.caption]
+    assert any(re.match(r"build \d{4}-\d{2}-\d{2}[a-z]? ", c) for c in captions), captions
+
 def test_native_header_toggle_switch_drives_theme_mode():
     # owner spec Dec 16: slider-style toggle switch (not radio dots) between modes;
     # it writes the same session key the theme layer reads
