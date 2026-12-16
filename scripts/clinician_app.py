@@ -34,8 +34,10 @@ Design notes - the honesty discipline carried into the UI:
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -232,6 +234,14 @@ def _render_distance_map(analysis: dict, current_radius: float) -> None:
         return
     import pydeck as pdk
 
+    # owner spec (Dec 16): a real zoomable basemap so the viewer can see roughly where
+    # they are; OpenStreetMap raster tiles need no API key. Attribution is disclosed
+    # below the chart per OSM's tile usage policy.
+    tile_layer = pdk.Layer(
+        "TileLayer",
+        data="https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+        min_zoom=0, max_zoom=19, tileSize=256,
+    )
     ring = geo.circle_polygon(float(center_lat), float(center_lon), float(current_radius))
     polygon_layer = pdk.Layer(
         "PolygonLayer",
@@ -278,7 +288,7 @@ def _render_distance_map(analysis: dict, current_radius: float) -> None:
     )
     st.pydeck_chart(
         pdk.Deck(
-            layers=[polygon_layer, scatter],
+            layers=[tile_layer, polygon_layer, scatter],
             initial_view_state=pdk.ViewState(
                 latitude=float(center_lat), longitude=float(center_lon), zoom=zoom,
             ),
@@ -286,6 +296,7 @@ def _render_distance_map(analysis: dict, current_radius: float) -> None:
         ),
         width="stretch",
     )
+    st.caption("Basemap © OpenStreetMap contributors (tile usage policy attribution).")
 
 
 def _brand_header() -> None:
@@ -393,6 +404,14 @@ def main() -> None:
         # patient view never renders the intake UI; it reads what the clinician prepared
         profile = st.session_state.get("extracted_profile")
         profile_source_label = "custom note (model extraction - not an adjudicated gold)"
+
+    # owner spec (Dec 16): selecting a different patient resets to the main view so a
+    # stale ranking from the previous case cannot linger and confuse. Per-patient keeps
+    # are deliberately NOT cleared - they belong to their own vignette by design.
+    if st.session_state.get("scope_marker") != active_key:
+        for _key in ("last_analysis", "criterion_focus"):
+            st.session_state.pop(_key, None)
+        st.session_state["scope_marker"] = active_key
 
     if profile is None:
         if view == "Patient":
@@ -848,8 +867,12 @@ def _render_analysis(active_key: str) -> None:
                         nct, key=f"criterion_btn_{nct}",
                         type="primary" if focus == nct else "secondary",
                     ):
-                        st.session_state["criterion_focus"] = nct
-                        focus = nct                  # show its detail in this same run
+                        if focus == nct:
+                            st.session_state["criterion_focus"] = None   # second click hides
+                            focus = None
+                        else:
+                            st.session_state["criterion_focus"] = nct
+                            focus = nct              # show its detail in this same run
         if focus is None:
             st.caption("Select a trial above to view its criterion labels.")
         else:
@@ -950,6 +973,9 @@ def _render_patient_view(profile: dict, active_key: str) -> None:
         )
     )
 
+    if _rate_limit_cooldown_active():
+        _cooldown_fragment()
+
     for k in kept:
         nct_id, title = k["nct_id"], k["title"]
         st.markdown(f"### {nct_id} · {title[:90]}")
@@ -957,6 +983,9 @@ def _render_patient_view(profile: dict, active_key: str) -> None:
             f"Explain this trial ({nct_id})",
             key=f"explain_{active_key}_{nct_id}", disabled=not ready,
         ):
+            if _rate_limit_cooldown_active():
+                _cooldown_fragment()   # click during cooldown: warn, never call the API
+                return
             _explain_kept_trial(k, profile, confirmed)
 
     # ---------------- gated Q&A (typed or spoken) ----------------
@@ -993,6 +1022,51 @@ def _render_patient_view(profile: dict, active_key: str) -> None:
         _answer_patient_question(kept, question, profile)
 
 
+RATE_LIMIT_COOLDOWN_SECONDS = 60   # owner spec (Dec 16): warn + countdown instead of raw errors
+ELIGIBILITY_CHAR_CAP = 4500        # keeps single requests under Groq on-demand TPM budget (~8k)
+
+
+def _capped_eligibility(text: str | None) -> tuple[str, bool]:
+    """Cap eligibility text for the model's per-minute token budget; report truncation."""
+    full = text or ""
+    if len(full) > ELIGIBILITY_CHAR_CAP:
+        return full[:ELIGIBILITY_CHAR_CAP], True
+    return full, False
+
+
+def _rate_limit_cooldown_active() -> bool:
+    return time.time() < st.session_state.get("explain_cooldown_until", 0.0)
+
+
+def _handle_rate_limit(exc: Exception) -> bool:
+    """Detect Groq 413 / TPM errors; start the cooldown and report True when handled."""
+    msg = str(exc).lower()
+    if "413" in msg or "request too large" in msg or "tokens per minute" in msg:
+        st.session_state["explain_cooldown_until"] = (
+            time.time() + RATE_LIMIT_COOLDOWN_SECONDS
+        )
+        return True
+    return False
+
+
+@st.fragment(run_every="1s")
+def _cooldown_fragment() -> None:
+    """Live countdown warning while the rate-limit cooldown runs (owner spec Dec 16).
+
+    A fragment re-runs itself every second without a full app rerun, so the number
+    ticks down in place; when it reaches zero the key is dropped and the notice clears.
+    """
+    remaining = st.session_state.get("explain_cooldown_until", 0.0) - time.time()
+    if remaining <= 0:
+        st.session_state.pop("explain_cooldown_until", None)
+        return
+    secs = int(math.ceil(remaining))
+    st.warning(
+        f"Unable to process your request due to too many requests per minute. "
+        f"Please wait {secs} seconds..."
+    )
+
+
 def _explain_kept_trial(kept_entry: dict, profile: dict, confirmed: set[str]) -> None:
     """Label + explain one kept trial on demand (network; disclosed as model output)."""
     try:
@@ -1009,6 +1083,13 @@ def _explain_kept_trial(kept_entry: dict, profile: dict, confirmed: set[str]) ->
             )
             return
         row = dict(row)
+        capped_text, was_capped = _capped_eligibility(row.get("eligibility_text"))
+        if was_capped:
+            row["eligibility_text"] = capped_text
+            st.caption(
+                f"Note: eligibility text truncated to {ELIGIBILITY_CHAR_CAP} characters for "
+                "the model's per-minute token budget; verdicts cover the visible portion only."
+            )
 
         settings = _chat_settings()
 
@@ -1038,7 +1119,10 @@ def _explain_kept_trial(kept_entry: dict, profile: dict, confirmed: set[str]) ->
             [(fd.status, fd.criterion_id[:90], fd.reason[:120]) for fd in findings]
         )
     except Exception as exc:
-        st.error(f"Explanation failed: {exc}")
+        if _handle_rate_limit(exc):
+            _cooldown_fragment()   # owner spec: warn + countdown, never a raw stack trace
+        else:
+            st.error(f"Explanation failed: {exc}")
 
 
 def _answer_patient_question(kept: list[dict], question: str, profile: dict) -> None:

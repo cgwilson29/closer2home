@@ -138,7 +138,9 @@ FAKE_ANALYSIS = {
 
 
 def _app_with_fake_analysis(**extra_session):
-    session = {"last_analysis": FAKE_ANALYSIS}
+    # scope_marker mirrors a real session: an analysis for C2H-01 implies that vignette
+    # was selected (the Dec 16 reset clears analyses when the scope changes)
+    session = {"last_analysis": FAKE_ANALYSIS, "scope_marker": "C2H-01"}
     session.update(extra_session)
     at = _app(**session)
     at.run()
@@ -234,6 +236,80 @@ def test_criterion_labels_are_button_gated():
     tables = " ".join(str(m.value) for m in at.markdown)
     assert "Age &gt;= 18" in tables                      # detail appears after the click
     assert at.session_state["criterion_focus"] == "NCT00000001"
+
+    btns = [b for b in at.button if b.key.startswith("criterion_btn_")]
+    next(b for b in btns if b.key == "criterion_btn_NCT00000001").click()
+    at.run()
+    assert not at.exception
+    tables = " ".join(str(m.value) for m in at.markdown)
+    assert "Age &gt;= 18" not in tables                  # second click hides the table
+    captions = " ".join(str(c.value) for c in at.caption)
+    assert "Select a trial above" in captions
+
+
+def test_selecting_another_patient_resets_to_main_view():
+    # owner spec (Dec 16): no stale ranking from the previous case lingers on screen
+    at = _app_with_fake_analysis()
+    selectbox = next(sb for sb in at.selectbox if sb.label == "Draft synthetic case")
+    selectbox.set_value("C2H-02")
+    at.run()
+    assert not at.exception
+    assert "last_analysis" not in at.session_state       # reset to the main view
+    assert at.session_state["scope_marker"] == "C2H-02"
+
+
+def test_rate_limit_cooldown_shows_countdown_warning():
+    # owner spec (Dec 16): a 413/TPM error becomes a warning with a live countdown,
+    # never a raw stack trace; clicks during the cooldown are gated without API calls
+    import time as _time
+
+    at = AppTest.from_file(APP, default_timeout=60)
+    at.session_state["auth"] = {"role": "patient", "username": "PATIENT01", "patient_id": "C2H-01"}
+    at.session_state["keeps_by_patient"] = {
+        "C2H-01": [{"nct_id": "NCT07229339", "title": "Zipalertinib Trial"}]
+    }
+    at.session_state["explain_cooldown_until"] = _time.time() + 45
+    at.run()
+    assert not at.exception
+    warns = " ".join(str(w.value) for w in at.warning)
+    assert "too many requests per minute" in warns       # honest warning, not a raw error
+    assert "Please wait" in warns and "seconds" in warns
+
+
+
+def test_handle_rate_limit_detects_groq_413_and_caps_eligibility():
+    # unit locks on the Dec 16 rate-limit helpers (bare-mode module load, fake session)
+    import importlib.util
+    import time as _time
+    import types
+
+    spec = importlib.util.spec_from_file_location(
+        "clinician_app_rl_test",
+        Path(__file__).resolve().parents[1] / "scripts" / "clinician_app.py",
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    fake_session: dict = {}
+    real_st = mod.st
+    mod.st = types.SimpleNamespace(session_state=fake_session)
+    try:
+        groq_413 = Exception(
+            "Explanation failed: HTTP 413 from groq: Request too large for model "
+            "openai/gpt-oss-120b ... tokens per minute (TPM): Limit 8000, Requested 9051"
+        )
+        assert mod._handle_rate_limit(groq_413) is True
+        assert fake_session["explain_cooldown_until"] > _time.time()
+        assert mod._rate_limit_cooldown_active() is True
+        # unrelated failures must NOT start a cooldown (no silent rate-limit masking)
+        assert mod._handle_rate_limit(Exception("HTTP 500 internal")) is False
+
+        text, capped = mod._capped_eligibility("x" * 10_000)
+        assert capped and len(text) == mod.ELIGIBILITY_CHAR_CAP
+        short, capped2 = mod._capped_eligibility("short text")
+        assert not capped2 and short == "short text"
+    finally:
+        mod.st = real_st
 
 # ---------- Phase 5b patient view (render-level; network paths stay manual) ----------
 
