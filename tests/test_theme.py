@@ -164,6 +164,33 @@ def test_app_renders_with_header_component_and_login_motif():
     assert not at.exception
 
 
+
+def test_verdict_boxes_match_owner_spec():
+    # owner spec (Dec 16): met green checkbox / uncertain yellow question mark / not_met red mark
+    assert theme.VERDICT_BOXES["met"][0] == "✓" and "#2E7D32" in theme.verdict_box_html("met")
+    assert theme.VERDICT_BOXES["uncertain"][0] == "?" and "#F2BF1F" in theme.verdict_box_html("uncertain")
+    assert theme.VERDICT_BOXES["not_met"][0] == "✕" and "#C62828" in theme.verdict_box_html("not_met")
+    # an unknown status surfaces visibly instead of masquerading as a real verdict
+    assert "!" in theme.verdict_box_html("meh")
+
+
+def test_verdict_findings_escape_model_text():
+    import streamlit as _st
+
+    captured = {}
+
+    def capture(body, unsafe_allow_html=False):
+        captured["body"] = body
+
+    orig = _st.markdown
+    _st.markdown = capture
+    try:
+        theme.render_verdict_findings([("met", "<b>criterion</b>", "reason & <i>text</i>")])
+    finally:
+        _st.markdown = orig
+    body = captured.get("body", "")
+    assert "<b>" not in body and "&lt;b&gt;" in body     # model text never trusted markup
+    assert "✓" in body
 def test_motif_hero_is_theme_aware_and_motion_safe():
     html_light = theme_motif.login_hero_html("Light")
     html_dark = theme_motif.login_hero_html("Dark")

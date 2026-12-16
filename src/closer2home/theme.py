@@ -180,6 +180,49 @@ code, pre {{ background-color: {t['secondary_background']}; color: {t['text']}; 
 </style>"""
 
 
+
+# Verdict boxes (owner spec, Dec 16): met = green checkbox, uncertain = yellow question
+# mark box, not_met = red mark box. Semantic colors stay semantic - they are verdict
+# meanings, never theme chrome. An unknown status gets a neutral "!" box so a kernel
+# change surfaces visibly instead of masquerading as one of the three real verdicts.
+VERDICT_BOXES: dict[str, tuple[str, str, str]] = {
+    "met": ("✓", "#2E7D32", "#FFFFFF"),
+    "uncertain": ("?", "#F2BF1F", "#102A43"),   # navy ink on gold for contrast
+    "not_met": ("✕", "#C62828", "#FFFFFF"),
+}
+
+
+def verdict_box_html(status: str) -> str:
+    glyph, bg, ink = VERDICT_BOXES.get(status, ("!", "#526779", "#FFFFFF"))
+    return (
+        f'<span style="display:inline-block;min-width:1.3em;text-align:center;'
+        f'background:{bg};color:{ink};border-radius:4px;padding:2px 6px;'
+        f'font-weight:700;margin-right:.5em">{glyph}</span>'
+    )
+
+
+def render_verdict_findings(items: list[tuple[str, str, str]]) -> None:
+    """One row per criterion: verdict box + criterion text + reason (patient view).
+
+    Items are (status, criterion, reason) tuples; all text is HTML-escaped - criterion
+    and reason strings come from model labeling output, never trusted markup.
+    """
+    import html as _html
+
+    import streamlit as st
+
+    muted = MODES[current_mode()]["muted"]
+    rows = []
+    for status, criterion, reason in items:
+        row = verdict_box_html(status) + f"<span>{_html.escape(criterion)}</span>"
+        if reason:
+            row += (
+                f' <span style="color:{muted};font-size:.85em">'
+                f"{_html.escape(reason)}</span>"
+            )
+        rows.append(f'<div style="margin:.35em 0;line-height:1.4">{row}</div>')
+    st.markdown("".join(rows), unsafe_allow_html=True)
+
 def current_mode() -> str:
     """Active theme mode from session state (header component is the writer)."""
     import streamlit as st

@@ -828,28 +828,51 @@ def _render_analysis(active_key: str) -> None:
 
     # ---------------- criterion labels (persisted) ----------------
     st.subheader("Criterion labels")
-    if not analysis["labeled"]:
+    labeled = analysis["labeled"]
+    if not labeled:
         st.caption("(no criteria extracted / no eligibility text)")
-    for item in analysis["labeled"]:
-        st.markdown(
-            f"**{item['nct_id']}** · similarity {item['similarity']:.4f} · "
-            f"{item['title'][:80]}{item['marker']}"
-        )
-        if not item["findings"]:
-            st.caption("(no criteria extracted / no eligibility text)")
-            continue
-        verdict_rows = [
-            {"verdict": fd["status"], "criterion": fd["criterion_id"][:90], "reason": fd["reason"][:120]}
-            for fd in item["findings"]
-        ]
-        theme.render_display_table(verdict_rows)
-        counts = {"met": 0, "not_met": 0, "uncertain": 0}
-        for fd in item["findings"]:
-            counts[fd["status"]] = counts.get(fd["status"], 0) + 1
-        st.caption(
-            f"summary: met={counts['met']} not_met={counts['not_met']} "
-            f"uncertain={counts['uncertain']} total={len(item['findings'])}"
-        )
+    else:
+        # owner spec (Dec 16): one selectable button per trial, all in a row; the
+        # criterion detail renders below only after a button is hit. Selection lives in
+        # session_state so it survives unrelated reruns (slider moves, confirmations).
+        known = {item["nct_id"] for item in labeled}
+        focus = st.session_state.get("criterion_focus")
+        if focus not in known:
+            focus = None
+        ids = [item["nct_id"] for item in labeled]
+        for start in range(0, len(ids), 5):          # rows of at most five buttons
+            cols = st.columns(len(ids[start:start + 5]))
+            for col, nct in zip(cols, ids[start:start + 5]):
+                with col:
+                    if st.button(
+                        nct, key=f"criterion_btn_{nct}",
+                        type="primary" if focus == nct else "secondary",
+                    ):
+                        st.session_state["criterion_focus"] = nct
+                        focus = nct                  # show its detail in this same run
+        if focus is None:
+            st.caption("Select a trial above to view its criterion labels.")
+        else:
+            item = next(it for it in labeled if it["nct_id"] == focus)
+            st.markdown(
+                f"**{item['nct_id']}** · similarity {item['similarity']:.4f} · "
+                f"{item['title'][:80]}{item['marker']}"
+            )
+            if not item["findings"]:
+                st.caption("(no criteria extracted / no eligibility text)")
+            else:
+                verdict_rows = [
+                    {"verdict": fd["status"], "criterion": fd["criterion_id"][:90], "reason": fd["reason"][:120]}
+                    for fd in item["findings"]
+                ]
+                theme.render_display_table(verdict_rows)
+                counts = {"met": 0, "not_met": 0, "uncertain": 0}
+                for fd in item["findings"]:
+                    counts[fd["status"]] = counts.get(fd["status"], 0) + 1
+                st.caption(
+                    f"summary: met={counts['met']} not_met={counts['not_met']} "
+                    f"uncertain={counts['uncertain']} total={len(item['findings'])}"
+                )
 
     confirmed = analysis["confirmed"]
     st.caption(
@@ -1008,12 +1031,12 @@ def _explain_kept_trial(kept_entry: dict, profile: dict, confirmed: set[str]) ->
             f"(target band 6-8, in_band={explanation.in_band}) · model-generated from the "
             "trial's stored eligibility text - synthetic demonstration only."
         )
-        with st.expander("Why these verdicts"):
-            verdict_rows = [
-                {"verdict": fd.status, "criterion": fd.criterion_id[:90], "reason": fd.reason[:120]}
-                for fd in findings
-            ]
-            theme.render_display_table(verdict_rows)
+        # owner spec (Dec 16): verdict boxes per criterion - green checkbox (met),
+        # yellow question mark (uncertain), red mark (not_met); shown directly, not
+        # hidden behind an expander, because this is the patient-facing reading.
+        theme.render_verdict_findings(
+            [(fd.status, fd.criterion_id[:90], fd.reason[:120]) for fd in findings]
+        )
     except Exception as exc:
         st.error(f"Explanation failed: {exc}")
 

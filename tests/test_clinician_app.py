@@ -206,6 +206,35 @@ def test_keeps_are_scoped_per_patient():
     assert [k["nct_id"] for k in keeps["C2H-02"]] == ["NCT00000002"]
 
 
+
+def _analysis_with_labels():
+    analysis = copy.deepcopy(FAKE_ANALYSIS)
+    analysis["labeled"] = [
+        {"nct_id": "NCT00000001", "title": "Fixture Trial 1", "similarity": 0.9, "marker": "",
+         "findings": [{"status": "met", "criterion_id": "Age >= 18", "reason": "profile states 67"}]},
+        {"nct_id": "NCT00000002", "title": "Fixture Trial 2", "similarity": 0.89, "marker": "",
+         "findings": [{"status": "not_met", "criterion_id": "ECOG 0-1", "reason": "profile states 2"}]},
+    ]
+    return analysis
+
+
+def test_criterion_labels_are_button_gated():
+    # owner spec (Dec 16): one button per trial in a row; detail renders only on click
+    at = _app_with_fake_analysis(last_analysis=_analysis_with_labels())
+    btns = [b for b in at.button if b.key.startswith("criterion_btn_")]
+    assert sorted(b.key for b in btns) == ["criterion_btn_NCT00000001", "criterion_btn_NCT00000002"]
+    captions = " ".join(str(c.value) for c in at.caption)
+    assert "Select a trial above" in captions            # nothing shown before a click
+    tables = " ".join(str(m.value) for m in at.markdown)
+    assert "Age &gt;= 18" not in tables                  # (table cells are HTML-escaped)
+
+    btns[0].click()
+    at.run()
+    assert not at.exception
+    tables = " ".join(str(m.value) for m in at.markdown)
+    assert "Age &gt;= 18" in tables                      # detail appears after the click
+    assert at.session_state["criterion_focus"] == "NCT00000001"
+
 # ---------- Phase 5b patient view (render-level; network paths stay manual) ----------
 
 def _set_radio(at, label, value):
