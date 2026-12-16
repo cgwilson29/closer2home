@@ -127,11 +127,11 @@ def _login_gate() -> dict | None:
                 _logout()
         return auth
 
-    # molecular motif hero (owner-approved): decorative field in the active palette;
-    # reduced-motion renders a static frame. Sits above the form, never behind controls.
-    import streamlit.components.v1 as _components_v1
-
-    _components_v1.html(motif.login_hero_html(theme.current_mode()), height=240)
+    # molecular motif hero (owner-approved): decorative field in the active palette with
+    # the transparent brand lockup centered; reduced-motion renders a static frame. Sits
+    # above the form, never behind controls. st.iframe is the 1.68 replacement for the
+    # deprecated components.v1.html (HTML strings embed as-is, JS allowed).
+    st.iframe(motif.login_hero_html(theme.current_mode()), height=240)
     st.subheader("Demo sign-in")
     st.info(
         "Demonstration logins only - hardcoded synthetic credentials, no hashing and no "

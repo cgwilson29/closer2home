@@ -13,9 +13,24 @@ Honesty/accessibility notes:
 
 from __future__ import annotations
 
+import base64
 import json
 
-from .theme import MODES, current_mode
+from .theme import BRAND_DIR, MODES, current_mode
+
+# The hero centerpiece is the approved transparent horizontal lockup (wordmark + tagline
+# are part of the artwork), embedded as a data URI: the iframe has no reliable base URL
+# for relative asset paths, and a data URI keeps the hero self-contained and deterministic.
+_LOGO_CACHE: dict[str, str] = {}
+
+
+def _logo_data_uri(mode: str) -> str:
+    if mode not in _LOGO_CACHE:
+        colorway = "light" if mode == "Light" else "dark"
+        path = BRAND_DIR / f"Closer2Home-horizontal-{colorway}-transparent.png"
+        raw = path.read_bytes()
+        _LOGO_CACHE[mode] = "data:image/png;base64," + base64.b64encode(raw).decode("ascii")
+    return _LOGO_CACHE[mode]
 
 
 def _palette(mode: str) -> dict:
@@ -36,6 +51,7 @@ def login_hero_html(mode: str | None = None, height: int = 240) -> str:
     mode = mode or current_mode()
     pal = _palette(mode)
     tagline = "Local connections. Clearer choices. Better-informed care."
+    logo_uri = _logo_data_uri(mode)
     return f"""<!DOCTYPE html>
 <html><head><meta charset="utf-8"><style>
   html, body {{ margin: 0; padding: 0; overflow: hidden; background: {pal['bg']}; }}
@@ -46,12 +62,10 @@ def login_hero_html(mode: str | None = None, height: int = 240) -> str:
     align-items: center; justify-content: center; text-align: center;
     font-family: "Atkinson Hyperlegible", system-ui, sans-serif; pointer-events: none;
   }}
-  #overlay h1 {{ margin: 0; font-size: 2rem; letter-spacing: .01em; color: {pal['ink']}; }}
-  #overlay h1 span {{ color: {pal['accent']}; }}
-  #overlay p {{ margin: .35rem 0 0; font-size: .95rem; color: {pal['muted']}; }}
+  #overlay img {{ height: 96px; width: auto; max-width: 82%; }}
 </style></head>
 <body><div id="wrap"><canvas id="field"></canvas>
-<div id="overlay"><h1>Closer<span>2</span>Home</h1><p>{tagline}</p></div></div>
+<div id="overlay"><img src="{logo_uri}" alt="Closer2Home - {tagline}"></div></div>
 <script>
 (function () {{
   var PAL = {json.dumps(pal)};

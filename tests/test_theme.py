@@ -170,5 +170,7 @@ def test_motif_hero_is_theme_aware_and_motion_safe():
     for h in (html_light, html_dark):
         assert "prefers-reduced-motion" in h      # static frame when reduced motion set
         assert "<canvas" in h and "requestAnimationFrame" in h
+        # the approved transparent lockup is the centerpiece (data URI, self-contained)
+        assert "<img src=\"data:image/png;base64," in h
     assert theme.LIGHT["background"] in html_light
     assert theme.DARK["background"] in html_dark  # palette injected per mode
