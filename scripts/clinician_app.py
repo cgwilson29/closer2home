@@ -270,7 +270,7 @@ LIVE_MAX_STUDIES = 400        # cold-start budget on Community Cloud; anchors fe
 USE_REACT_HEADER = os.environ.get("CLOSER2HOME_REACT_HEADER", "0") == "1"
 # Visible build stamp: deployed environments can lag or cache; the footer caption lets
 # owner confirm which code a running instance actually serves (owner-reported Dec 16).
-APP_BUILD = "2026-12-16e"
+APP_BUILD = "2026-12-16f"
 
 
 def _anchor_nct_ids(vignettes: dict) -> list[str]:
@@ -382,6 +382,19 @@ def _brand_header() -> None:
     _render_native_header()
 
 
+def _on_theme_toggle() -> None:
+    """Widget callback: commit the toggle state to theme_mode BEFORE any rendering.
+
+    Without this the header read a stale mode on the click run and painted light tokens
+    while apply_theme injected dark css one step behind - owner-reported Dec 16 mixed-mode
+    screenshot (light wordmark/emblem over navy sidebar/inputs). Callbacks run before the
+    script body, so every render sees one consistent mode.
+    """
+    st.session_state["theme_mode"] = (
+        "Dark" if st.session_state.get("theme_dark_toggle") else "Light"
+    )
+
+
 def _render_native_header() -> None:
     """Native branded bar from theme tokens - no iframe, works everywhere."""
     mode = st.session_state.get("theme_mode", "Light")
@@ -400,8 +413,10 @@ def _render_native_header() -> None:
         )
     with c_toggle:
         # owner spec Dec 16: a slider-style toggle switch between modes, not radio dots
-        dark = st.toggle("Dark mode", value=(mode == "Dark"), key="theme_dark_toggle")
-        st.session_state["theme_mode"] = "Dark" if dark else "Light"
+        st.toggle(
+            "Dark mode", value=(mode == "Dark"), key="theme_dark_toggle",
+            on_change=_on_theme_toggle,
+        )
 
 
 def _render_brand_bar(brand_header) -> None:

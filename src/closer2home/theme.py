@@ -122,7 +122,15 @@ html, body, p, li, label, button, input, textarea, select, h1, h2, h3, h4, h5, h
    that shows page background through transparency. Block-container candidates pinned too. */
 html, body {{ background-color: {t['background']} !important; }}
 [data-testid="stApp"], [data-testid="stAppViewContainer"], [data-testid="stMain"],
-section.main, .stApp, .block-container, [data-testid="stMainBlockContainer"] {{
+section.main, section[data-testid="stMain"], .stApp, .stMain, .block-container,
+[data-testid="stMainBlockContainer"], [data-testid="stLayoutWrapper"] {{
+  background-color: {t['background']} !important;
+}}
+/* Duplicate-specificity insurance: doubled simple selectors outrank any single-attribute
+   framework rule even in an !important war (SCC shell version drift, owner Dec 16). */
+html.html, body.body {{ background-color: {t['background']} !important; }}
+[data-testid="stApp"][data-testid="stApp"],
+[data-testid="stMain"][data-testid="stMain"] {{
   background-color: {t['background']} !important;
 }}
 [data-testid="stHeader"] {{ background-color: {t['background']}; }}
