@@ -651,3 +651,23 @@ through validation tests and re-adjudication. Awaiting owner choice before imple
   standing agent configuration; data/README.md provenance line corrected. Past entries were NOT
   edited - the append-only protocol stands, and the notice supersedes their model attributions.
 - **Going forward:** every new entry in this session series records the accurate tool/model line.
+
+## 2026-12-16 — Dark-mode paint pins, toggle switch widget, self-healing store freshness
+
+- **Owner reports (deployed Community Cloud):** dark mode left the app shell white while inputs
+  and tables took dark tokens + cream text (white-on-white washout); Theme control should be a
+  slider-style toggle, not radio dots; anchor warning persisted with "(Store path this session:
+  no live refresh ran this session)".
+- **Dark-mode root cause:** deployed Streamlit builds can ignore the bare :root variable for the
+  app shell (version drift vs local 1.68). Fix pins concrete selectors ([data-testid="stApp"],
+  stAppViewContainer, stMain, section.main) with !important per mode; zebra rows switched from a
+  translucent alpha to the solid token (alpha washed cream text out); widget-label color guards
+  added. Test locks the pins in both modes.
+- **Toggle:** native header now uses st.toggle ("Dark mode") writing the same session key; radio
+  dots removed per owner spec. Tests updated to at.toggle.
+- **Store self-heal:** freshness now considers usability, not just mtime - a partial/empty store
+  from an earlier failed harvest forces a refresh attempt on every visit until anchors are present
+  (the exact failure mode behind the persistent anchor warning); complete+fresh stores still skip
+  network. Diagnostics caption/summary populated on every path so deployed failures stay legible.
+- **Tests:** 244 green (+3: toggle behavior, react-fallback via toggle, self-heal refresh/skip
+  paths with live-mode opt-out of the offline fixture; +1 CSS pin lock).

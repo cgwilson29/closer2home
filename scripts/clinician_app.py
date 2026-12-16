@@ -265,6 +265,9 @@ def _render_distance_map(analysis: dict, current_radius: float) -> None:
 
 LIVE_STORE_TTL_MINUTES = 15   # CT.gov freshness window for the live refresh layer
 LIVE_MAX_STUDIES = 400        # cold-start budget on Community Cloud; anchors fetched by id
+# React header bar is opt-in: deployed environments that cannot fetch custom-component
+# assets get the native bar by default (owner-reported Dec 16).
+USE_REACT_HEADER = os.environ.get("CLOSER2HOME_REACT_HEADER", "0") == "1"
 
 
 def _anchor_nct_ids(vignettes: dict) -> list[str]:
@@ -292,7 +295,23 @@ def _ensure_trial_store(vignettes: dict) -> str | None:
             "Offline mode (CLOSER2HOME_LIVE_STORE=0): using the local snapshot as-is."
         )
         return None if STORE_PATH.exists() else "trial store missing - run scripts/harvest.py first"
-    if not cloud.store_needs_refresh(STORE_PATH, LIVE_STORE_TTL_MINUTES):
+
+    # Usability beats mtime: a partial or empty store from an earlier failed harvest must
+    # never satisfy the TTL check (owner-reported Dec 16: fresh-mtime empty store skipped
+    # refresh forever and every ranking died on missing anchors). Refresh whenever the
+    # store is stale OR incomplete; skip only when fresh AND complete.
+    try:
+        STORE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        conn = store.connect(str(STORE_PATH))
+        existing = store.trial_count(conn)
+        have = {r["nct_id"] for r in conn.execute("SELECT nct_id FROM trials")}
+    except Exception as exc:
+        return f"trial store unavailable - {exc}"
+
+    ids = _anchor_nct_ids(vignettes)
+    missing_anchors = [i for i in ids if i not in have]
+    fresh = not cloud.store_needs_refresh(STORE_PATH, LIVE_STORE_TTL_MINUTES)
+    if fresh and existing > 0 and not missing_anchors:
         mtime = datetime.fromtimestamp(
             STORE_PATH.stat().st_mtime, tz=timezone.utc
         ).isoformat(timespec="seconds")
@@ -300,17 +319,15 @@ def _ensure_trial_store(vignettes: dict) -> str | None:
             f"Using existing trial store (last write {mtime}); live refresh TTL "
             f"{LIVE_STORE_TTL_MINUTES} min."
         )
+        st.session_state["anchor_fetch_summary"] = (
+            f"store complete at last check ({existing} trials, anchors present)"
+        )
         return None
+
     try:
-        # fresh containers (Community Cloud) ship without data/store; sqlite cannot create
-        # a file whose parent directory is missing - harvest.py's CLI does this mkdir and the
-        # app layer must too (owner-reported Dec 16 deploy error).
-        STORE_PATH.parent.mkdir(parents=True, exist_ok=True)
-        conn = store.connect(str(STORE_PATH))
         summary = harvest.harvest(
             conn, query={"query.term": "cancer"}, max_studies=LIVE_MAX_STUDIES
         )
-        ids = _anchor_nct_ids(vignettes)
         anchor_res = harvest.harvest_by_ids(conn, ids) if ids else {"stored": 0, "missing": []}
         st.session_state["store_refresh_note"] = (
             f"Trial data refreshed from ClinicalTrials.gov at {summary['retrieved_on']} UTC - "
@@ -327,25 +344,16 @@ def _ensure_trial_store(vignettes: dict) -> str | None:
                 "not in the store - vignette expectations for them cannot be checked this run."
             )
         return None
-    except Exception as exc:  # fail loud; a stale store WITH trials continues, disclosed
-        existing = 0
-        if STORE_PATH.exists():
-            try:
-                existing = store.trial_count(store.connect(str(STORE_PATH)))
-            except Exception:
-                existing = 0
-        if existing > 0:
+    except Exception as exc:  # fail loud; a stale COMPLETE store continues, disclosed
+        if existing > 0 and not missing_anchors:
             st.error(
                 f"Live trial refresh failed ({exc}); continuing on the existing local snapshot "
                 f"({existing} trials) - treat rankings/distances as of its last write."
             )
             return None
-        # an empty store is not a usable snapshot (connect may have created it before the
-        # failure): continuing would silently rank against zero trials
+        # an empty or incomplete store is not a usable snapshot: continuing would silently
+        # rank against missing anchors / zero trials
         return f"trial store unavailable and live refresh failed - {exc}"
-
-
-USE_REACT_HEADER = os.environ.get("CLOSER2HOME_REACT_HEADER", "0") == "1"
 
 
 def _brand_header() -> None:
@@ -387,12 +395,9 @@ def _render_native_header() -> None:
             unsafe_allow_html=True,
         )
     with c_toggle:
-        choice = st.radio(
-            "Theme", ["Light", "Dark"], horizontal=True, key="theme_mode_radio_native",
-            index=0 if mode == "Light" else 1,   # init from stored mode; widget state wins after
-            label_visibility="collapsed",
-        )
-        st.session_state["theme_mode"] = choice
+        # owner spec Dec 16: a slider-style toggle switch between modes, not radio dots
+        dark = st.toggle("Dark mode", value=(mode == "Dark"), key="theme_dark_toggle")
+        st.session_state["theme_mode"] = "Dark" if dark else "Light"
 
 
 def _render_brand_bar(brand_header) -> None:

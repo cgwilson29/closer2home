@@ -114,6 +114,18 @@ html, body, p, li, label, button, input, textarea, select, h1, h2, h3, h4, h5, h
 [data-testid="stMarkdownContainer"], [data-testid="stCaptionContainer"] {{
   font-family: {FONT_STACK};
 }}
+/* Concrete background pins. Deployed Streamlit builds (version drift on Community Cloud)
+   can ignore the bare :root variable for the app shell, leaving a white page under dark
+   tokens - owner-reported Dec 16. Pinning concrete selectors guarantees the mode paints;
+   !important is justified here because we are fighting framework defaults, not styling. */
+[data-testid="stApp"], [data-testid="stAppViewContainer"], [data-testid="stMain"],
+section.main, .stApp {{ background-color: {t['background']} !important; }}
+[data-testid="stHeader"] {{ background-color: {t['background']}; }}
+/* widget labels must never inherit a washed-out color on the pinned backgrounds */
+[data-testid="stCheckbox"] label p, [data-testid="stRadio"] label p,
+[data-testid="stSelectbox"] label p, [data-testid="stNumberInput"] label p {{
+  color: {t['text']};
+}}
 .material-symbols-rounded, .material-symbols-outlined, span[aria-hidden="true"] {{
   font-family: "Material Symbols Rounded", "Material Symbols Outlined" !important;
 }}
@@ -183,7 +195,8 @@ code, pre {{ background-color: {t['secondary_background']}; color: {t['text']}; 
   padding: 0.35rem 0.6rem; color: {t['text']};
   border-bottom: 1px solid {t['rule']};
 }}
-.c2h-table tbody tr:nth-child(even) {{ background-color: {t['secondary_background']}55; }}
+/* solid token, not translucent: on a pinned dark page an alpha row washed cream text out */
+.c2h-table tbody tr:nth-child(even) {{ background-color: {t['secondary_background']}; }}
 </style>"""
 
 

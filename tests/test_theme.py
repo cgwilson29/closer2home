@@ -182,6 +182,15 @@ def test_distance_map_html_is_self_contained_and_attributed():
     assert "OpenStreetMap" in html                        # attribution carried by folium
 
 
+def test_dark_mode_pins_concrete_background_selectors():
+    # deployed Streamlit builds can ignore the bare :root variable for the app shell;
+    # concrete selectors with !important guarantee the mode paints (owner Dec 16)
+    for mode in ("Light", "Dark"):
+        css = theme.theme_css(mode)
+        assert '[data-testid="stApp"]' in css and "!important" in css
+        assert f"background-color: {theme.MODES[mode]['background']} !important" in css
+
+
 def test_brand_font_rule_cannot_touch_icon_glyphs():
     # owner-reported Dec 16: the broad [class*="st-"] selector replaced Material Symbols
     # with ligature text; the guard must pin icon spans and the old selector stay gone.

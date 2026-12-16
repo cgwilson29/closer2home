@@ -310,16 +310,16 @@ def test_patient_view_renders_distance_map_above_kept_trials():
     assert "Fixture Trial 1" in markdowns                 # kept trial still rendered
 
 
-def test_native_header_toggle_drives_theme_mode():
-    # default header is native Streamlit (no iframe failure modes on deployed hosts);
-    # its Theme radio writes the same session key the theme layer reads
+def test_native_header_toggle_switch_drives_theme_mode():
+    # owner spec Dec 16: slider-style toggle switch (not radio dots) between modes;
+    # it writes the same session key the theme layer reads
     at = AppTest.from_file(APP, default_timeout=60)
     at.session_state["auth"] = {"role": "provider", "username": "TESTPROVIDER"}
     at.run()
     assert not at.exception
-    radios = [r for r in at.radio if r.key == "theme_mode_radio_native"]
-    assert len(radios) == 1
-    radios[0].set_value("Dark")
+    toggles = [t for t in at.toggle if t.key == "theme_dark_toggle"]
+    assert len(toggles) == 1 and toggles[0].value is False
+    toggles[0].set_value(True)
     at.run()
     assert at.session_state["theme_mode"] == "Dark"
 
@@ -335,9 +335,10 @@ def test_react_header_optin_falls_back_to_native_when_unavailable(monkeypatch):
     at.session_state["auth"] = {"role": "provider", "username": "TESTPROVIDER"}
     at.run()
     assert not at.exception
-    assert st_flag_set(at)                                        # visible failure flag
-    radios = [r for r in at.radio if r.key == "theme_mode_radio_native"]
-    assert len(radios) == 1                                       # native toggle still there
+    assert bool(at.session_state.get("header_component_failed"))  # visible failure flag
+    toggles = [t for t in at.toggle if t.key == "theme_dark_toggle"]
+    assert len(toggles) == 1                                      # native toggle still there
+
 
 
 def st_flag_set(at):
@@ -401,6 +402,61 @@ def test_ensure_trial_store_creates_missing_parent_and_fails_loud():
             _os.environ.pop("CLOSER2HOME_LIVE_STORE", None)
         else:
             _os.environ["CLOSER2HOME_LIVE_STORE"] = real_env
+
+
+def test_incomplete_store_forces_refresh_even_when_mtime_fresh(tmp_path, monkeypatch):
+    # owner-reported Dec 16: a partial store from an earlier failed harvest had a fresh
+    # mtime and skipped refresh forever; usability (anchors present) must beat the TTL.
+    # Opt out of the suite-wide offline fixture for this test only.
+    import importlib.util
+
+    monkeypatch.setenv("CLOSER2HOME_LIVE_STORE", "1")
+
+    spec = importlib.util.spec_from_file_location(
+        "clinician_app_selfheal_test",
+        Path(__file__).resolve().parents[1] / "scripts" / "clinician_app.py",
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    db = tmp_path / "store" / "trials.sqlite"
+    conn0 = store_connect(db)          # empty but freshly written store
+    vignettes = {"C2H-01": {"anchor_trials": [{"nct_id": "NCT07229339"}]}}
+
+    calls = []
+    real_harvest, real_by_ids = mod.harvest.harvest, mod.harvest.harvest_by_ids
+    try:
+        def fake_harvest(conn, **kw):
+            calls.append("walk")
+            return {"stored": 0, "pages": 1, "retrieved_on": "2026-12-16T00:00:00+00:00"}
+
+        def fake_by_ids(conn, ids, **kw):
+            calls.append("anchors")
+            return {"stored": len(ids), "missing": []}
+
+        mod.harvest.harvest = fake_harvest
+        mod.harvest.harvest_by_ids = fake_by_ids
+        mod.STORE_PATH = db
+        assert mod._ensure_trial_store(vignettes) is None
+        assert calls == ["walk", "anchors"]                    # incomplete -> refreshed
+
+        # now complete + fresh: skip harvest entirely
+        conn0.execute("INSERT INTO trials (nct_id, title, condition, eligibility_text, retrieved_on)"
+                      " VALUES ('NCT07229339', 't', 'c', 'e', 'stamp')")
+        conn0.commit()
+        calls.clear()
+        assert mod._ensure_trial_store(vignettes) is None
+        assert calls == []                                     # complete + fresh -> skipped
+    finally:
+        mod.harvest.harvest = real_harvest
+        mod.harvest.harvest_by_ids = real_by_ids
+
+
+def store_connect(db):
+    from closer2home import store as _store
+
+    db.parent.mkdir(parents=True, exist_ok=True)
+    return _store.connect(str(db))
 
 def test_handle_rate_limit_detects_groq_413_and_caps_eligibility():
     # unit locks on the Dec 16 rate-limit helpers (bare-mode module load, fake session)
