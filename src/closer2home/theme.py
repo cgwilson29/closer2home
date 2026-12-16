@@ -107,8 +107,15 @@ def theme_css(mode: str) -> str:
   --secondary-background-color: {t['secondary_background']};
   --text-color: {t['text']};
 }}
-html, body, [class*="st-"] {{
+/* Brand font on text containers only. The old broad attribute-wildcard selector matched
+   Streamlit's icon spans (their classes contain "st-") and replaced the Material Symbols
+   family with ligature TEXT - owner-reported Dec 16. Icon glyphs are guarded below. */
+html, body, p, li, label, button, input, textarea, select, h1, h2, h3, h4, h5, h6,
+[data-testid="stMarkdownContainer"], [data-testid="stCaptionContainer"] {{
   font-family: {FONT_STACK};
+}}
+.material-symbols-rounded, .material-symbols-outlined, span[aria-hidden="true"] {{
+  font-family: "Material Symbols Rounded", "Material Symbols Outlined" !important;
 }}
 h1, h2, h3, h4 {{ color: {t['text']}; }}
 a {{ color: {t['link']}; }}

@@ -165,6 +165,30 @@ def test_app_renders_with_header_component_and_login_motif():
 
 
 
+
+def test_distance_map_html_is_self_contained_and_attributed():
+    from closer2home import maps
+
+    html = maps.distance_map_html(
+        40.8884, -121.6728, 500,
+        [{"name": "NCT1", "lat": 41.0, "lon": -121.5, "miles": 12, "within": True},
+         {"name": "NCT2", "lat": 36.0, "lon": -90.0, "miles": 900, "within": False}],
+        "Burney, CA",
+    )
+    assert "leaflet" in html.lower()                      # zoomable/pannable Leaflet map
+    assert "tile.openstreetmap.org" in html               # OSM raster tiles, no API key
+    assert str(int(500 * maps.MILES_TO_METERS)) in html   # true geodesic radius ring
+    assert maps.WITHIN_COLOR in html and maps.BEYOND_COLOR in html  # semantic site colors
+    assert "OpenStreetMap" in html                        # attribution carried by folium
+
+
+def test_brand_font_rule_cannot_touch_icon_glyphs():
+    # owner-reported Dec 16: the broad [class*="st-"] selector replaced Material Symbols
+    # with ligature text; the guard must pin icon spans and the old selector stay gone.
+    css = theme.theme_css("Light")
+    assert '[class*="st-"]' not in css
+    assert "Material Symbols Rounded" in css and "!important" in css
+
 def test_verdict_boxes_match_owner_spec():
     # owner spec (Dec 16): met green checkbox / uncertain yellow question mark / not_met red mark
     assert theme.VERDICT_BOXES["met"][0] == "✓" and "#2E7D32" in theme.verdict_box_html("met")

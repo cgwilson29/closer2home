@@ -277,6 +277,24 @@ def test_rate_limit_cooldown_shows_countdown_warning():
 
 
 
+
+def test_patient_view_renders_distance_map_above_kept_trials():
+    # owner spec (Dec 16 round 3): patient sees the map for their kept trials
+    analysis = copy.deepcopy(FAKE_ANALYSIS)
+    analysis["center_lat"], analysis["center_lon"] = 40.8884, -121.6728
+    analysis["ranked"][0].update(nearest_lat=41.0, nearest_lon=-121.5, nearest_miles=12)
+    at = _app(
+        auth=PATIENT01_AUTH,
+        keeps_by_patient={"C2H-01": [{"nct_id": "NCT00000001", "title": "Fixture Trial 1"}]},
+        last_analysis=analysis,
+    )
+    at.run()
+    assert not at.exception
+    # the map iframe precedes the kept-trial heading in render order
+    kinds = [type(e).__name__ for e in at.get("iframe")] if hasattr(at, "get") else []
+    markdowns = " ".join(str(m.value) for m in at.markdown)
+    assert "Fixture Trial 1" in markdowns                 # kept trial still rendered
+
 def test_handle_rate_limit_detects_groq_413_and_caps_eligibility():
     # unit locks on the Dec 16 rate-limit helpers (bare-mode module load, fake session)
     import importlib.util

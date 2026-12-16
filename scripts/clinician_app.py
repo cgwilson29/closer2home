@@ -33,6 +33,7 @@ Design notes - the honesty discipline carried into the UI:
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import math
 import sqlite3
@@ -50,7 +51,7 @@ for _p in (REPO / "src", REPO / "components"):
 
 import streamlit as st
 
-from closer2home import auth as demoauth, motif
+from closer2home import auth as demoauth, maps, motif
 from closer2home import theme
 from closer2home import embeddings, geo, intake, llm, qa, rank, speech, store
 from closer2home.explain import explain_match
@@ -218,12 +219,27 @@ def _location_override(
     return center, city.strip(), state.strip()
 
 
+def _map_points(ranked: list[dict], current_radius: float | None) -> list[dict]:
+    """Map point dicts from ranked entries (nearest site per trial, in/out of radius)."""
+    points = []
+    for rt in ranked:
+        if rt.get("nearest_lat") is None or rt.get("nearest_lon") is None:
+            continue
+        miles = rt.get("nearest_miles")
+        within = miles is not None and current_radius is not None and miles <= current_radius
+        points.append({
+            "name": rt["nct_id"], "lat": rt["nearest_lat"], "lon": rt["nearest_lon"],
+            "miles": miles, "within": bool(within),
+        })
+    return points
+
+
 def _render_distance_map(analysis: dict, current_radius: float) -> None:
-    """Patient town + trial nearest sites + radius ring at the CURRENT slider value.
+    """Zoomable OSM basemap + radius ring at the CURRENT slider value + town/sites.
 
     Rendered from persisted analysis only - moving the slider never re-queries anything.
     Analyses without center coordinates (test fixtures, pre-map runs) say so visibly
-    instead of drawing a misleading empty map.
+    instead of drawing a misleading empty map. Folium/Leaflet carries OSM attribution.
     """
     st.subheader("Distance map")
     center_lat, center_lon = analysis.get("center_lat"), analysis.get("center_lon")
@@ -232,71 +248,13 @@ def _render_distance_map(analysis: dict, current_radius: float) -> None:
             "(distance map unavailable - this ranking has no center coordinates to plot)"
         )
         return
-    import pydeck as pdk
+    html = maps.distance_map_html(
+        float(center_lat), float(center_lon), float(current_radius),
+        _map_points(analysis["ranked"], current_radius),
+        str(analysis.get("center_label", "?")),
+    )
+    st.iframe(html, height=420)
 
-    # owner spec (Dec 16): a real zoomable basemap so the viewer can see roughly where
-    # they are; OpenStreetMap raster tiles need no API key. Attribution is disclosed
-    # below the chart per OSM's tile usage policy.
-    tile_layer = pdk.Layer(
-        "TileLayer",
-        data="https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-        min_zoom=0, max_zoom=19, tileSize=256,
-    )
-    ring = geo.circle_polygon(float(center_lat), float(center_lon), float(current_radius))
-    polygon_layer = pdk.Layer(
-        "PolygonLayer",
-        data=[{"polygon": ring}],
-        get_polygon="polygon",
-        filled=True,
-        stroked=True,
-        get_fill_color=[105, 170, 161, 26],   # brand-guide sea glass ring (#69AAA1)
-        get_line_color=[105, 170, 161, 170],
-        line_width_min_pixels=2,
-    )
-    points = [{
-        "name": f"Search center: {analysis.get('center_label', '?')}",
-        "lat": float(center_lat), "lon": float(center_lon), "color": [233, 137, 120],
-    }]
-    for rt in analysis["ranked"]:
-        rlat, rlon = rt.get("nearest_lat"), rt.get("nearest_lon")
-        if rlat is None or rlon is None:
-            continue
-        miles = rt.get("nearest_miles")
-        within = miles is not None and miles <= current_radius
-        points.append({
-            "name": (
-                f"{rt['nct_id']} - {'within' if within else 'beyond'} the "
-                f"{current_radius:g}-mi radius" + (f" (~{miles} mi)" if miles is not None else "")
-            ),
-            "lat": float(rlat), "lon": float(rlon),
-            "color": [34, 139, 34] if within else [200, 30, 30],
-        })
-    scatter = pdk.Layer(
-        "ScatterplotLayer",
-        data=points,
-        get_position="[lon, lat]",
-        get_fill_color="color",
-        get_radius=35000,
-        radius_min_pixels=6,
-        pickable=True,
-    )
-    zoom = (
-        7 if current_radius <= 100 else
-        5.5 if current_radius <= 300 else
-        4 if current_radius <= 800 else
-        3
-    )
-    st.pydeck_chart(
-        pdk.Deck(
-            layers=[tile_layer, polygon_layer, scatter],
-            initial_view_state=pdk.ViewState(
-                latitude=float(center_lat), longitude=float(center_lon), zoom=zoom,
-            ),
-            tooltip={"text": "{name}"},
-        ),
-        width="stretch",
-    )
-    st.caption("Basemap © OpenStreetMap contributors (tile usage policy attribution).")
 
 
 def _brand_header() -> None:
@@ -884,11 +842,10 @@ def _render_analysis(active_key: str) -> None:
             if not item["findings"]:
                 st.caption("(no criteria extracted / no eligibility text)")
             else:
-                verdict_rows = [
-                    {"verdict": fd["status"], "criterion": fd["criterion_id"][:90], "reason": fd["reason"][:120]}
-                    for fd in item["findings"]
-                ]
-                theme.render_display_table(verdict_rows)
+                theme.render_verdict_findings(
+                    [(fd["status"], fd["criterion_id"][:90], fd["reason"][:120])
+                     for fd in item["findings"]]
+                )
                 counts = {"met": 0, "not_met": 0, "uncertain": 0}
                 for fd in item["findings"]:
                     counts[fd["status"]] = counts.get(fd["status"], 0) + 1
@@ -976,6 +933,29 @@ def _render_patient_view(profile: dict, active_key: str) -> None:
     if _rate_limit_cooldown_active():
         _cooldown_fragment()
 
+    # owner spec (Dec 16 round 3): the distance map also serves the patient view, above
+    # their selected trials and explanations; needs a ranking run for this patient.
+    analysis = st.session_state.get("last_analysis") or {}
+    if kept and analysis.get("center_lat") is not None:
+        by_id = {rt["nct_id"]: rt for rt in analysis.get("ranked", [])}
+        radius = st.session_state.get("radius_slider", analysis.get("radius_miles"))
+        pts = [
+            p for p in _map_points([by_id[k["nct_id"]] for k in kept if k["nct_id"] in by_id], radius)
+        ]
+        if pts:
+            st.iframe(
+                maps.distance_map_html(
+                    float(analysis["center_lat"]), float(analysis["center_lon"]),
+                    float(radius or analysis.get("radius_miles") or 0),
+                    pts, str(analysis.get("center_label", "?")),
+                ),
+                height=380,
+            )
+        else:
+            st.caption("(distance map unavailable - kept trials have no coordinate-bearing sites)")
+    elif kept:
+        st.caption("(distance map appears once a ranking has run for this patient)")
+
     for k in kept:
         nct_id, title = k["nct_id"], k["title"]
         st.markdown(f"### {nct_id} · {title[:90]}")
@@ -1023,7 +1003,9 @@ def _render_patient_view(profile: dict, active_key: str) -> None:
 
 
 RATE_LIMIT_COOLDOWN_SECONDS = 60   # owner spec (Dec 16): warn + countdown instead of raw errors
-ELIGIBILITY_CHAR_CAP = 4500        # keeps single requests under Groq on-demand TPM budget (~8k)
+ELIGIBILITY_CHAR_CAP = 2500        # two model calls per click must fit one 8k-TPM minute
+EXPLAIN_REASON_CHAR_CAP = 160      # compact findings keep the explain call inside budget
+EXPLAIN_PROFILE_CHAR_CAP = 1500    # profile text cap for the same reason
 
 
 def _capped_eligibility(text: str | None) -> tuple[str, bool]:
@@ -1099,9 +1081,25 @@ def _explain_kept_trial(kept_entry: dict, profile: dict, confirmed: set[str]) ->
         with st.spinner("Labeling criteria from the trial's eligibility text..."):
             findings = label_trial(row, profile, client, confirmed_facts=confirmed)
         summary = summarize_findings(findings)
+        # keep the explain call inside Groq's per-minute token budget: compact finding
+        # reasons and profile text (disclosed below); verdict display keeps full text.
+        compact_findings = [
+            dataclasses.replace(fd, reason=fd.reason[:EXPLAIN_REASON_CHAR_CAP])
+            for fd in findings
+        ]
+        profile_text = rank.profile_text(profile)
+        profile_capped = len(profile_text) > EXPLAIN_PROFILE_CHAR_CAP
+        if profile_capped:
+            profile_text = profile_text[:EXPLAIN_PROFILE_CHAR_CAP]
+        if was_capped or profile_capped:
+            st.caption(
+                "Note: parts of the trial text / profile were shortened to fit the model's "
+                "per-minute token budget; verdicts cover the visible portion only."
+            )
+
         with st.spinner("Writing the plain-language explanation..."):
             explanation = explain_match(
-                row["title"], findings, rank.profile_text(profile), client
+                row["title"], compact_findings, profile_text, client
             )
 
         st.markdown(explanation.text)
