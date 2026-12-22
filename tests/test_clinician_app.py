@@ -312,6 +312,49 @@ def test_patient_view_renders_distance_map_above_kept_trials():
 
 
 
+
+def test_demo_logins_dropdown_lists_accounts():
+    # owner spec Dec 21: section dropdown titled "Demo Logins" on the sign-in page with
+    # PROVIDER and the PATIENT accounts present
+    at = AppTest.from_file(APP, default_timeout=60)
+    at.run()
+    assert not at.exception
+    selects = [sb for sb in at.selectbox if sb.label == "Demo Logins"]
+    assert len(selects) == 1
+    assert "PROVIDER" in selects[0].options
+    assert "PATIENT01" in selects[0].options and "PATIENT10" in selects[0].options
+
+
+def test_demo_logins_selection_fills_provider_credentials():
+    # one fresh instance per selection: AppTest's set_value is unreliable when repeated
+    # on the same widget within one instance (framework quirk, not app behavior)
+    at = AppTest.from_file(APP, default_timeout=60)
+    at.run()
+    next(sb for sb in at.selectbox if sb.label == "Demo Logins").set_value("PROVIDER")
+    at.run()
+    assert not at.exception
+    assert at.session_state["login_user"] == "PROVIDER"
+    assert at.session_state["login_pass"] == "Provider1"
+
+
+def test_demo_logins_selection_fills_patient_credentials():
+    at = AppTest.from_file(APP, default_timeout=60)
+    at.run()
+    next(sb for sb in at.selectbox if sb.label == "Demo Logins").set_value("PATIENT02")
+    at.run()
+    assert not at.exception
+    assert at.session_state["login_user"] == "PATIENT02"
+    assert at.session_state["login_pass"] == "Patient2"
+    # and the filled credentials actually authenticate
+    at.button[0] if False else None
+    sign_in = next(b for b in at.button if b.key == "login_btn")
+    sign_in.click()
+    at.run()
+    auth = at.session_state.get("auth")
+    assert isinstance(auth, dict) and auth["role"] == "patient" and auth["patient_id"] == "C2H-02"
+
+
+
 def test_initial_theme_mode_maps_query_values():
     # ?theme= deep-link seeding (also lets headless Chrome render dark for verification);
     # AppTest exposes no query_params API, so the mapping is locked as a pure function

@@ -52,7 +52,7 @@ for _p in (REPO / "src", REPO / "components"):
 
 import streamlit as st
 
-from closer2home import auth as demoauth, cloud, harvest, maps, motif
+from closer2home import auth as demoauth, cloud, harvest, maps, motif, usage
 from closer2home import theme
 from closer2home import embeddings, geo, intake, llm, qa, rank, speech, store
 from closer2home.explain import explain_match
@@ -79,6 +79,20 @@ def _chat_settings() -> llm.LlmSettings:
 @st.cache_resource(show_spinner=False)
 def _speech_settings() -> speech.SpeechSettings:
     return speech.load_speech_settings(env_file=REPO / ".env")
+
+
+
+def _guarded_chat_client(settings):
+    """Chat-client closure that registers against the demo call budgets (owner Dec 21).
+
+    BudgetExceeded propagates to the handler's existing except clause, so a paused model
+    feature is disclosed with its reason instead of silently skipping the network call.
+    """
+    def client(prompt: str) -> str:
+        usage.consume_model_call(st.session_state, "chat")
+        return llm.chat(settings, [{"role": "user", "content": prompt}])
+
+    return client
 
 
 def _load_vignettes() -> dict[str, tuple[Path, dict]]:
@@ -147,24 +161,41 @@ def _login_gate() -> dict | None:
         "real security. This gate keeps role-appropriate views apart in a demo; it must "
         "never guard real patient data."
     )
+    # Demo Logins section sits above the fields so a selection fills them in the same run
+    # (inline change-fill: AppTest and offline runs never fire widget on_change callbacks).
+    with st.expander("Demo Logins"):
+        st.caption(
+            "Shared synthetic credentials - no hashing, no real security. Selecting a login "
+            "fills the fields; press Sign in. Using the demo consumes the owner's free-tier "
+            "API quota, never money (README: Demo logins & cost safety); model calls are "
+            "budget-capped per session and per day."
+        )
+        choice = st.selectbox(
+            "Demo Logins",
+            ["PROVIDER"] + [f"PATIENT{i:02d}" for i in range(1, demoauth.DEMO_PATIENT_COUNT + 1)],
+            key="demo_login_select",
+        )
+        # Fill on first paint (default PROVIDER preselected) and on every later change:
+        # seeding without filling would make selecting the default option a no-op.
+        if st.session_state.get("_demo_fill_for") != choice:
+            acct = demoauth.DEMO_ACCOUNTS.get(choice)
+            if acct:
+                # the account mapping's KEY is the username; records hold password/role only
+                st.session_state["login_user"] = choice
+                st.session_state["login_pass"] = acct["password"]
+            st.session_state["_demo_fill_for"] = choice
+
     username = st.text_input("Username", key="login_user")
     password = st.text_input("Password", type="password", key="login_pass")
     if st.button("Sign in", type="primary", key="login_btn"):
         record = demoauth.verify_credentials(username, password)
         if record is None:
-            st.error("Invalid demo credentials - see the accounts listed below.")
+            st.error("Invalid demo credentials - see the Demo Logins section below.")
         else:
             st.session_state["auth"] = record
             st.rerun()
-    with st.expander("Demo accounts (synthetic data only)"):
-        st.markdown(
-            "- **PROVIDER** / `Provider1` - clinician view; any vignette patient or a custom note\n"
-            + "".join(
-                f"- **PATIENT{i:02d}** / `Patient{i}` - sees only case C2H-{i:02d}\n"
-                for i in range(1, demoauth.DEMO_PATIENT_COUNT + 1)
-            )
-        )
     return None
+
 
 
 def _keeps_store() -> dict:
@@ -675,6 +706,7 @@ def _custom_note_intake() -> dict | None:
             speech_settings = _speech_settings()
             audio = st.audio_input("Dictate note", key="note_dictation")
             if audio is not None and st.button("Transcribe dictation", key="transcribe_btn"):
+                usage.consume_model_call(st.session_state, "speech")
                 try:
                     with st.spinner(f"Transcribing with {speech_settings.model}..."):
                         text = speech.transcribe(
@@ -707,8 +739,7 @@ def _custom_note_intake() -> dict | None:
         try:
             settings = _chat_settings()
 
-            def client(prompt: str) -> str:
-                return llm.chat(settings, [{"role": "user", "content": prompt}])
+            client = _guarded_chat_client(settings)
 
             with st.spinner("Extracting profile (stated facts only)..."):
                 extracted = intake.extract_profile(note, client)
@@ -824,8 +855,7 @@ def _compute_analysis(
 
         chat_settings = _chat_settings()
 
-        def chat_client(prompt: str) -> str:
-            return llm.chat(chat_settings, [{"role": "user", "content": prompt}])
+        chat_client = _guarded_chat_client(chat_settings)
 
         labeled = []
         for rt in ranked[:top_k]:
@@ -1165,6 +1195,7 @@ def _render_patient_view(profile: dict, active_key: str) -> None:
             if qa_audio is not None and st.button(
                 "Transcribe question", key="qa_transcribe_btn"
             ):
+                usage.consume_model_call(st.session_state, "speech")
                 try:
                     with st.spinner(f"Transcribing with {speech_settings.model}..."):
                         text = speech.transcribe(
@@ -1273,8 +1304,7 @@ def _explain_kept_trial(kept_entry: dict, profile: dict, confirmed: set[str]) ->
 
         settings = _chat_settings()
 
-        def client(prompt: str) -> str:
-            return llm.chat(settings, [{"role": "user", "content": prompt}])
+        client = _guarded_chat_client(settings)
 
         with st.spinner("Labeling criteria from the trial's eligibility text..."):
             findings = label_trial(row, profile, client, confirmed_facts=confirmed)
@@ -1331,8 +1361,7 @@ def _answer_general_question(question: str) -> None:
     try:
         settings = _chat_settings()
 
-        def client(prompt: str) -> str:
-            return llm.chat(settings, [{"role": "user", "content": prompt}])
+        client = _guarded_chat_client(settings)
 
         with st.spinner("Explaining the concept in plain language..."):
             answer, measure = qa.answer_general_question(question, client)
@@ -1368,8 +1397,7 @@ def _answer_patient_question(kept: list[dict], question: str, profile: dict) -> 
             )
         settings = _chat_settings()
 
-        def client(prompt: str) -> str:
-            return llm.chat(settings, [{"role": "user", "content": prompt}])
+        client = _guarded_chat_client(settings)
 
         with st.spinner("Answering from the kept trials only..."):
             answer = qa.answer_question(

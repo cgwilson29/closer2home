@@ -699,3 +699,26 @@ through validation tests and re-adjudication. Awaiting owner choice before imple
   fixes include disabling the toggle while an analysis run is active or queueing the mode change
   until the run completes. Recorded in ARCHITECTURE §12 Open items.
 - **Suite state at session end:** 248 tests green; CI success on every commit pushed tonight.
+
+## 2026-12-21 — Demo logins dropdown + cost-safety documentation and caps
+
+- **Tool:** LM Studio Bionic agent (Qwen4 35B A3B UD - Q8_K_XL, reasoning on), local inference
+  on MacBook Pro M5 Max 128GB, per the correction notice at the top of this log.
+- **Owner request:** README to include the demo logins with assurance that other people using them
+  cannot inflict monetary charges; sign-in page to carry a "Demo Logins" section dropdown with
+  PROVIDER and the PATIENT accounts.
+- **Cost analysis (stated plainly in README):** CT.gov is free/keyless; Groq and Gemini bill
+  nothing on free tiers without a payment method, so the no-charge guarantee is conditional on the
+  deployment's secrets holding free-tier, billing-disabled keys - a configuration fact code cannot
+  verify remotely. Owner checklist included (separate demo keys, no card on file, dashboards).
+- **Implementation:** `src/closer2home/usage.py` budgets (40/session, 1500/day/container, visible
+  loud pauses) wired into every chat closure and both voice-transcription sites via
+  `_guarded_chat_client`; sign-in page restructured - "Demo Logins" expander above the credential
+  fields, dropdown fills username/password inline on change (widget on_change callbacks never fire
+  under AppTest or offline runs, so inline fill is the testable path); selecting the default
+  PROVIDER also fills (seed-and-fill), because seed-without-fill made the default a no-op.
+- **Findings worth keeping:** DEMO_ACCOUNTS records carry password/role only - the username is the
+  mapping KEY (first fill attempt raised KeyError); AppTest set_value is unreliable when repeated
+  on the same widget in one instance, so dropdown tests use one fresh instance per selection.
+- **Tests:** 256 green (+5: budget caps/day isolation/README lock, dropdown listing, provider and
+  patient fills incl. full sign-in through the filled credentials).

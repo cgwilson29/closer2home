@@ -330,6 +330,17 @@ entries remain unedited per the append-only protocol.
     loud error + staleness disclosure; no store and no refresh disables everything visibly. Verified
     end-to-end against the live API on 2026-12-16 (5-study walk + anchor upsert by id).
 
+20. Demo cost safety (December 21, owner request): the public deployment accepts shared synthetic
+    logins (sign-in page "Demo Logins" dropdown fills the credential fields). The no-monetary-charge
+    guarantee is stated conditionally and honestly: ClinicalTrials.gov is free/keyless; Groq and
+    Gemini bill nothing on free tiers with no payment method on the account, so the guarantee rests
+    on the deployment's secrets holding free-tier keys with billing disabled - code cannot inspect a
+    remote account's billing status, and the README says so with an owner checklist (separate demo
+    keys, no card on file, dashboard glances). Code-side backstop in `src/closer2home/usage.py`:
+    40 model calls per session and 1,500 per day per deployment container (best-effort, resets on
+    redeploy); cap hits pause model features with a visible disclosed reason, never a silent
+    fallback. Caps protect quota and bound exposure; they are not the primary guarantee.
+
 **Open:**
 - Theme toggle interrupts an in-flight ranking/labeling run (owner-reported Dec 16 night; dark
   mode itself confirmed working on deployed build i). Investigate with render_check's logged-in
